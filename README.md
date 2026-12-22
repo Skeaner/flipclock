@@ -11,7 +11,7 @@ A flip clock screensaver powered by SDL2, forked from [AlynxZhou/flipclock](http
 - **Classic Flip Clock Screensaver**: Smooth 60 FPS flip animation with multi-monitor fullscreen and windowed modes, plus low-CPU idle mode when nothing is animating.
 - **Top Date & Weekday Display (No Background)**: Clean, background-free UTF-8 date and weekday display centered above the clock cards, with configurable format (`yyyy-MM-dd EE`, `yyyy/MM/dd EEEE`, etc.), scale (`date_scale`), language (`en` / `zh`), and color.
 - **Built-in Open-Source Chinese Heiti Font**: Bundles **Noto Sans SC Bold** (SIL OFL 1.1), supporting crisp bold clock digits alongside English and Simplified Chinese date formats out of the box.
-- **Anti-Burn-In Background Wave**: Periodically sweeps a soft, 3-layer translucent sine wave across the entire background to exercise pixels and help reduce OLED/LCD burn-in, with configurable interval, duration, and color.
+- **Anti-Burn-In Light Wave**: Periodically sweeps a subtle, monochrome twisted silk light ribbon across the screen (including over the clock cards) to exercise pixels and help reduce OLED/LCD burn-in, with configurable interval and duration.
 - **Self-Contained Windows Builds**: Statically linked 64-bit (`x64`) and 32-bit (`x86`) Windows screensaver packages with zero external DLL or VC++ runtime dependencies.
 
 ## Installation
@@ -40,7 +40,7 @@ When running directly (not triggered as a Windows screensaver):
 | `t` | Toggle 12-hour (AM/PM) / 24-hour format |
 | `s` | Toggle seconds card |
 | `d` | Toggle top date & weekday display |
-| `w` | Preview / stop anti-burn-in background wave immediately |
+| `w` | Preview / stop anti-burn-in light wave immediately |
 | `f` | Toggle fullscreen / windowed mode |
 
 ## Configuration
@@ -68,10 +68,8 @@ When running directly (not triggered as a Windows screensaver):
 | `date_scale` | `1.0` | Scale factor for the top date text size. |
 | `date_lang` | `en` | Language for weekday & month names: `en` (English) or `zh` (Chinese). |
 | `date_color` | *(follows `text_color`)* | Override date text color in `#rrggbb[aa]` format. |
-| `show_wave` | `true` | Set `false` to disable the periodic anti-burn-in background wave. |
-| `wave_interval` | `300` | Interval in seconds between anti-burn-in wave sweeps. |
-| `wave_duration` | `10` | Duration in seconds of each wave sweep (minimum `2`). |
-| `wave_color` | `#2b6cb050` | Color and max opacity (`#rrggbbaa`) of the background wave. |
+| `wave_interval` | `300` | Interval in seconds between anti-burn-in light wave sweeps (`0` disables automatic sweeps). |
+| `wave_duration` | `8` | Duration in seconds of each light wave sweep (minimum `2`). |
 
 ### Date Format Tokens
 

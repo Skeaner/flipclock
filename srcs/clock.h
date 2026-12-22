@@ -17,6 +17,7 @@ struct flipclock_clock {
 	struct flipclock_card *second;
 	TTF_Font *date_font;
 	SDL_Texture *date_texture;
+	SDL_Texture *wave_texture;
 	SDL_Rect date_rect;
 	int date_font_size;
 	int date_area_y;

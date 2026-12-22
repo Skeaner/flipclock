@@ -75,18 +75,13 @@ struct flipclock *flipclock_create(void)
 	app->background_color.a = 0xff;
 	app->date_color = app->text_color;
 	app->has_date_color = false;
-	app->wave_color.r = 0x2b;
-	app->wave_color.g = 0x6c;
-	app->wave_color.b = 0xb0;
-	app->wave_color.a = 0x50;
 	app->ampm = false;
 	app->full = true;
 	app->show_second = false;
 	app->show_date = true;
-	app->show_wave = true;
 	app->wave_active = false;
 	app->wave_interval = 300;
-	app->wave_duration = 10;
+	app->wave_duration = 8;
 	app->wave_start_tick = 0;
 	app->wave_last_tick = SDL_GetTicks();
 	app->font_path[0] = '\0';
@@ -411,18 +406,12 @@ static void _flipclock_apply_key_value(struct flipclock *app, const char key[],
 		} else {
 			LOG_ERROR("Failed to parse `date_color`!\n");
 		}
-	} else if (!strcmp(key, "show_wave")) {
-		if (!strcmp(value, "true"))
-			app->show_wave = true;
-		else if (!strcmp(value, "false"))
-			app->show_wave = false;
-		else
-			LOG_ERROR("Invalid value `%s` for `show_wave`!\n",
-				  value);
 	} else if (!strcmp(key, "wave_interval")) {
-		int interval = atoi(value);
-		if (interval > 0)
-			app->wave_interval = interval;
+		char *endptr = NULL;
+		long interval = strtol(value, &endptr, 10);
+		if (endptr != value && *endptr == '\0' && interval >= 0 &&
+		    interval <= 86400)
+			app->wave_interval = (int)interval;
 		else
 			LOG_ERROR("Invalid value `%s` for `wave_interval`!\n",
 				  value);
@@ -433,11 +422,6 @@ static void _flipclock_apply_key_value(struct flipclock *app, const char key[],
 		else
 			LOG_ERROR("Invalid value `%s` for `wave_duration`!\n",
 				  value);
-	} else if (!strcmp(key, "wave_color")) {
-		if (!_flipclock_parse_color(value, &parsed_color))
-			app->wave_color = parsed_color;
-		else
-			LOG_ERROR("Failed to parse `wave_color`!\n");
 	} else {
 		LOG_ERROR("Unknown key `%s`.\n", key);
 	}
@@ -1177,7 +1161,7 @@ void flipclock_run_mainloop(struct flipclock *app)
 				app->wave_last_tick = now_tick;
 				dirty = true;
 			}
-		} else if (app->show_wave && app->wave_interval > 0) {
+		} else if (app->wave_interval > 0) {
 			if ((Uint64)(Uint32)(now_tick - app->wave_last_tick) >=
 			    (Uint64)app->wave_interval * 1000ULL) {
 				app->wave_active = true;

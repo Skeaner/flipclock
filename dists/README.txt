@@ -1,4 +1,4 @@
-此程序可以不作为屏幕保护程序运行，你可以手动双击 flipclock.scr 运行程序。此时按 Esc 或者 q 键可以退出程序，按 t 键可以切换 12/24 小时制，按 s 键可以切换显示秒，按 d 键可以切换顶部日期显示，按 w 键可以立即预览或停止防烧屏背景波浪效果，按 f 键可以切换窗口模式和全屏模式。当有多个窗口和屏幕时，可以关闭不需要的窗口并拖动其他窗口，每个窗口在切换回全屏时会以自己的中心点所在的屏幕作为全屏所用的屏幕。
+此程序可以不作为屏幕保护程序运行，你可以手动双击 flipclock.scr 运行程序。此时按 Esc 或者 q 键可以退出程序，按 t 键可以切换 12/24 小时制，按 s 键可以切换显示秒，按 d 键可以切换顶部日期显示，按 w 键可以立即预览或停止防烧屏丝绸光波效果，按 f 键可以切换窗口模式和全屏模式。当有多个窗口和屏幕时，可以关闭不需要的窗口并拖动其他窗口，每个窗口在切换回全屏时会以自己的中心点所在的屏幕作为全屏所用的屏幕。
 
 本程序默认内置开源免费的思源黑体（Noto Sans SC Bold），已原生支持中文日期与星期显示；且已静态链接运行库，通常无需额外安装微软 C 语言运行库即可直接运行。
 
@@ -18,7 +18,7 @@
 
 如果想隐藏或自定义顶部的日期与星期显示，可修改 show_date、date_format、date_scale、date_lang（en 为英文、zh 为中文）与 date_color 选项。支持的日期占位符：yyyy/yy（年）、MMMM/MMM/MM/M（月）、dd/d（日）、EEEE（完整星期）、EEE/EE/E（简写星期）。
 
-如果想调整或关闭防烧屏背景波浪效果，可修改 show_wave、wave_interval（触发间隔秒数，默认 300）、wave_duration（单次持续秒数，默认 10）与 wave_color（颜色与透明度 #rrggbbaa）。
+如果想调整或关闭防烧屏丝绸光波效果，可修改 wave_interval（触发间隔秒数，默认 300，设为 0 可关闭自动触发）与 wave_duration（单次扫屏持续秒数，默认 8，最小 2）。
 
 如果想使用自定义颜色，请参考此文件末尾的中文说明版配置文件分别修改各项。
 
@@ -75,15 +75,9 @@
 # Uncomment `date_color = ` to override the color of date text.
 # 删除 `date_color = ` 前面的 `#` 并修改颜色码以单独设置顶部日期颜色（默认跟随 text_color）。
 #date_color = #d0d0d0ff
-# Uncomment `show_wave = false` to disable periodic anti-burn-in background wave.
-# 删除 `show_wave = false` 前面的 `#` 以关闭定期防烧屏背景波浪效果。
-#show_wave = false
-# Uncomment `wave_interval = 300` to set seconds between anti-burn-in waves.
-# 删除 `wave_interval = 300` 前面的 `#` 并修改数字以设置波浪触发间隔秒数。
+# Uncomment `wave_interval = 300` to set seconds between anti-burn-in light wave sweeps (set 0 to disable).
+# 删除 `wave_interval = 300` 前面的 `#` 并修改数字以设置防烧屏光波触发间隔秒数（设为 0 可关闭）。
 #wave_interval = 300
-# Uncomment `wave_duration = 10` to set seconds each anti-burn-in wave lasts.
-# 删除 `wave_duration = 10` 前面的 `#` 并修改数字以设置每次波浪持续秒数（最小 2 秒）。
-#wave_duration = 10
-# Uncomment `wave_color = ` to modify the color and opacity of the background wave.
-# 删除 `wave_color = ` 前面的 `#` 并修改颜色码（#rrggbbaa）以设置波浪颜色与透明度。
-#wave_color = #2b6cb050
+# Uncomment `wave_duration = 8` to set seconds each anti-burn-in light wave sweep lasts (minimum 2).
+# 删除 `wave_duration = 8` 前面的 `#` 并修改数字以设置每次防烧屏光波持续秒数（最小 2 秒）。
+#wave_duration = 8

@@ -11,6 +11,8 @@
 #define WINDOW_WIDTH 800
 #define WINDOW_HEIGHT 600
 #define PI 3.14159265358979323846
+#define WAVE_TEX_W 320
+#define WAVE_TEX_H 180
 
 static void _flipclock_clock_close_date_font(struct flipclock_clock *clock)
 {
@@ -136,6 +138,67 @@ static void _flipclock_clock_render_date(struct flipclock_clock *clock)
 	clock->date_rect.h = dst_h;
 }
 
+static double _wave_smoothstep(double edge0, double edge1, double x)
+{
+	double t = (x - edge0) / (edge1 - edge0);
+	if (t < 0.0)
+		t = 0.0;
+	else if (t > 1.0)
+		t = 1.0;
+	return t * t * (3.0 - 2.0 * t);
+}
+
+static double _wave_gauss(double dist, double sigma)
+{
+	static double lut[256];
+	static bool ready = false;
+	if (!ready) {
+		for (int i = 0; i < 256; ++i) {
+			double z = ((double)i / 255.0) * 4.0;
+			lut[i] = exp(-0.5 * z * z);
+		}
+		ready = true;
+	}
+	double z = dist / sigma;
+	if (z >= 4.0)
+		return 0.0;
+	int idx = (int)(z * (255.0 / 4.0));
+	if (idx < 0)
+		idx = 0;
+	else if (idx > 255)
+		idx = 255;
+	return lut[idx];
+}
+
+static void _flipclock_clock_destroy_wave_texture(struct flipclock_clock *clock)
+{
+	RETURN_IF_FAIL(clock != NULL);
+
+	if (clock->wave_texture != NULL) {
+		SDL_DestroyTexture(clock->wave_texture);
+		clock->wave_texture = NULL;
+	}
+}
+
+static bool _flipclock_clock_ensure_wave_texture(struct flipclock_clock *clock)
+{
+	RETURN_VAL_IF_FAIL(clock != NULL, false);
+
+	if (clock->wave_texture != NULL)
+		return true;
+	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+	clock->wave_texture = SDL_CreateTexture(clock->renderer,
+						SDL_PIXELFORMAT_ARGB8888,
+						SDL_TEXTUREACCESS_STREAMING,
+						WAVE_TEX_W, WAVE_TEX_H);
+	if (clock->wave_texture == NULL) {
+		LOG_ERROR("%s\n", SDL_GetError());
+		return false;
+	}
+	SDL_SetTextureBlendMode(clock->wave_texture, SDL_BLENDMODE_ADD);
+	return true;
+}
+
 static void _flipclock_clock_draw_wave(struct flipclock_clock *clock)
 {
 	RETURN_IF_FAIL(clock != NULL);
@@ -153,80 +216,89 @@ static void _flipclock_clock_draw_wave(struct flipclock_clock *clock)
 	if (p >= 1.0)
 		return;
 
-	// Smoothstep fade-in and fade-out over the first and last 15%.
-	double fade = 1.0;
-	if (p < 0.15) {
-		double t = p / 0.15;
-		fade = t * t * (3.0 - 2.0 * t);
-	} else if (p > 0.85) {
-		double t = (1.0 - p) / 0.15;
-		fade = t * t * (3.0 - 2.0 * t);
+	if (!_flipclock_clock_ensure_wave_texture(clock))
+		return;
+
+	void *pixels = NULL;
+	int pitch = 0;
+	if (SDL_LockTexture(clock->wave_texture, NULL, &pixels, &pitch) != 0) {
+		LOG_ERROR("%s\n", SDL_GetError());
+		return;
 	}
 
-	// Tide rises from bottom across the entire viewport and recedes.
-	double tide = sin(PI * p);
-	double time_sec = (double)elapsed_ms / 1000.0;
+	double fade = _wave_smoothstep(0.0, 0.14, p) *
+		      _wave_smoothstep(1.0, 0.86, p);
+	double cx_norm = -0.20 + 1.40 * p;
+	double t = p * 1.8;
 
-	static const double wl_ratio[3] = { 0.85, 0.60, 0.42 };
-	static const double amp_ratio[3] = { 0.045, 0.032, 0.022 };
-	static const double speed[3] = { 1.4, -2.1, 2.9 };
-	static const double phase_off[3] = { 0.0, 2.1, 4.3 };
-	static const double y_off_ratio[3] = { -0.04, 0.0, 0.04 };
-	static const double alpha_mul[3] = { 0.45, 0.70, 1.00 };
+	for (int yi = 0; yi < WAVE_TEX_H; ++yi) {
+		double yn = (double)yi / (WAVE_TEX_H - 1.0);
+		double e1 = cx_norm +
+			    0.095 * sin(PI * (yn * 1.08) + 1.25 + t * 0.25) +
+			    0.015 * sin(2.0 * PI * yn - t * 0.45);
+		double e2 = cx_norm -
+			    0.070 * sin(PI * (yn * 1.02) + 0.65 + t * 0.20) +
+			    0.020 * cos(PI * yn * 1.5 + t * 0.35);
 
-	int step = clock->w / 240;
-	if (step < 2)
-		step = 2;
+		double left = e1 < e2 ? e1 : e2;
+		double right = e1 > e2 ? e1 : e2;
+		double span = right - left;
+		if (span < 0.012)
+			span = 0.012;
 
-	for (int l = 0; l < 3; ++l) {
-		double base_y =
-			clock->h * (1.08 + y_off_ratio[l] - 1.16 * tide);
-		double amp = clock->h * amp_ratio[l];
-		double freq = (2.0 * PI) / (clock->w * wl_ratio[l]);
-		double phase = time_sec * speed[l] + phase_off[l];
-		Uint8 alpha = (Uint8)(app->wave_color.a * alpha_mul[l] * fade);
-		if (alpha == 0)
-			continue;
+		double v_mod = 0.65 + 0.35 * sin(PI * (0.12 + 0.78 * yn));
+		double pinch = 0.085 / (span + 0.045);
+		if (pinch > 1.55)
+			pinch = 1.55;
+		double mid = 0.5 * (e1 + e2);
+		double row_scale = v_mod * fade;
 
-		SDL_SetRenderDrawColor(clock->renderer, app->wave_color.r,
-				       app->wave_color.g, app->wave_color.b,
-				       alpha);
-		for (int x = 0; x < clock->w; x += step) {
-			int wy = (int)(base_y + amp * sin(freq * x + phase));
-			if (wy < 0)
-				wy = 0;
-			if (wy < clock->h) {
-				SDL_Rect col = { x, wy, step, clock->h - wy };
-				SDL_RenderFillRect(clock->renderer, &col);
-			}
-		}
+		Uint32 *row = (Uint32 *)((Uint8 *)pixels + yi * pitch);
+		for (int xi = 0; xi < WAVE_TEX_W; ++xi) {
+			double xn = (double)xi / (WAVE_TEX_W - 1.0);
+			double val = 0.0;
 
-		// Soft crest highlight on the front wave layer.
-		if (l == 2) {
-			Uint8 cr = (Uint8)(app->wave_color.r +
-					   (255 - app->wave_color.r) / 3);
-			Uint8 cg = (Uint8)(app->wave_color.g +
-					   (255 - app->wave_color.g) / 3);
-			Uint8 cb = (Uint8)(app->wave_color.b +
-					   (255 - app->wave_color.b) / 3);
-			int ca_val = (alpha * 3) / 2;
-			Uint8 ca = (Uint8)(ca_val > 255 ? 255 : ca_val);
-			int crest_h = clock->h / 240;
-			if (crest_h < 2)
-				crest_h = 2;
-			SDL_SetRenderDrawColor(clock->renderer, cr, cg, cb, ca);
-			for (int x = 0; x < clock->w; x += step) {
-				int wy = (int)(base_y +
-					       amp * sin(freq * x + phase));
-				if (wy >= 0 && wy < clock->h) {
-					SDL_Rect crest = { x, wy, step,
-							   crest_h };
-					SDL_RenderFillRect(clock->renderer,
-							   &crest);
+			if (xn > left - 0.016 && xn < right + 0.016) {
+				double in_mask =
+					_wave_smoothstep(left - 0.016,
+							 left + 0.010, xn) *
+					_wave_smoothstep(right + 0.016,
+							 right - 0.010, xn);
+				if (in_mask > 0.001) {
+					double u = (e1 >= e2) ?
+							   (xn - left) / span :
+							   (right - xn) / span;
+					if (u < 0.0)
+						u = 0.0;
+					else if (u > 1.0)
+						u = 1.0;
+					val += in_mask * (0.20 + 0.80 * u * u) *
+					       0.105 * pinch;
 				}
 			}
+
+			double d1 = fabs(xn - e1);
+			if (d1 < 0.09)
+				val += _wave_gauss(d1, 0.016) * 0.095;
+
+			double d2 = fabs(xn - e2);
+			if (d2 < 0.10)
+				val += _wave_gauss(d2, 0.022) * 0.055;
+
+			double dm = fabs(xn - mid);
+			if (dm < 0.24)
+				val += _wave_gauss(dm, 0.070) * 0.035;
+
+			val *= row_scale;
+			if (val > 1.0)
+				val = 1.0;
+			Uint32 v = (Uint32)(val * 255.0);
+			row[xi] = (0xffU << 24) | (v << 16) | (v << 8) | v;
 		}
 	}
+
+	SDL_UnlockTexture(clock->wave_texture);
+	SDL_RenderCopy(clock->renderer, clock->wave_texture, NULL, NULL);
 }
 
 static void _flipclock_clock_update_layout(struct flipclock_clock *clock)
@@ -403,6 +475,7 @@ struct flipclock_clock *flipclock_clock_create(struct flipclock *app, int i)
 	clock->app = app;
 	clock->date_font = NULL;
 	clock->date_texture = NULL;
+	clock->wave_texture = NULL;
 	clock->date_rect.x = 0;
 	clock->date_rect.y = 0;
 	clock->date_rect.w = 0;
@@ -468,6 +541,7 @@ struct flipclock_clock *flipclock_clock_create_preview(struct flipclock *app)
 	clock->app = app;
 	clock->date_font = NULL;
 	clock->date_texture = NULL;
+	clock->wave_texture = NULL;
 	clock->date_rect.x = 0;
 	clock->date_rect.y = 0;
 	clock->date_rect.w = 0;
@@ -711,8 +785,6 @@ void flipclock_clock_animate(struct flipclock_clock *clock)
 			       app->background_color.a);
 	SDL_RenderClear(clock->renderer);
 
-	_flipclock_clock_draw_wave(clock);
-
 	if (app->show_date) {
 		if (clock->date_should_redraw) {
 			_flipclock_clock_render_date(clock);
@@ -727,6 +799,8 @@ void flipclock_clock_animate(struct flipclock_clock *clock)
 	flipclock_card_animate(clock->minute);
 	if (app->show_second)
 		flipclock_card_animate(clock->second);
+
+	_flipclock_clock_draw_wave(clock);
 
 	SDL_RenderPresent(clock->renderer);
 }
@@ -746,6 +820,7 @@ void flipclock_clock_destroy(struct flipclock_clock *clock)
 {
 	RETURN_IF_FAIL(clock != NULL);
 
+	_flipclock_clock_destroy_wave_texture(clock);
 	_flipclock_clock_destroy_date_texture(clock);
 	_flipclock_clock_close_date_font(clock);
 	flipclock_card_destory(clock->hour);

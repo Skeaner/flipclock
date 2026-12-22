@@ -71,7 +71,6 @@ struct flipclock {
 	SDL_Color text_color;
 	SDL_Color background_color;
 	SDL_Color date_color;
-	SDL_Color wave_color;
 	char font_path[MAX_BUFFER_LENGTH];
 	char conf_path[MAX_BUFFER_LENGTH];
 	char date_format[MAX_BUFFER_LENGTH];
@@ -94,7 +93,6 @@ struct flipclock {
 	bool show_second;
 	bool show_date;
 	bool has_date_color;
-	bool show_wave;
 	bool wave_active;
 	long long last_touch_time;
 	SDL_FingerID last_touch_finger;
