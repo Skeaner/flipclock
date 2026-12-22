@@ -70,10 +70,19 @@ struct flipclock {
 	SDL_Color box_color;
 	SDL_Color text_color;
 	SDL_Color background_color;
+	SDL_Color date_color;
+	SDL_Color wave_color;
 	char font_path[MAX_BUFFER_LENGTH];
 	char conf_path[MAX_BUFFER_LENGTH];
+	char date_format[MAX_BUFFER_LENGTH];
+	char date_lang[16];
 	double text_scale;
 	double card_scale;
+	double date_scale;
+	int wave_interval;
+	int wave_duration;
+	Uint32 wave_start_tick;
+	Uint32 wave_last_tick;
 #if defined(_WIN32)
 	HWND preview_window;
 	bool preview;
@@ -83,6 +92,10 @@ struct flipclock {
 	bool ampm;
 	bool full;
 	bool show_second;
+	bool show_date;
+	bool has_date_color;
+	bool show_wave;
+	bool wave_active;
 	long long last_touch_time;
 	SDL_FingerID last_touch_finger;
 	bool running;

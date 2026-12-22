@@ -1,0 +1,274 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number to release (e.g. 2.11.0 or v2.11.0)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Mark release as a prerelease'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    name: Validate Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.parse.outputs.version }}
+      tag: ${{ steps.parse.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate and normalize version
+        id: parse
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$INPUT_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version '$INPUT_VERSION'. Expected semantic version such as 2.11.0 or v2.11.0."
+            exit 1
+          fi
+          CLEAN_VERSION="${INPUT_VERSION#v}"
+          TAG="v${CLEAN_VERSION}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::Tag '${TAG}' already exists on remote."
+            exit 1
+          fi
+          echo "version=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Validated release version: ${CLEAN_VERSION} (tag: ${TAG})"
+
+  build-windows:
+    name: Build Windows (${{ matrix.arch }})
+    needs: validate
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            msvc_arch: x64
+            triplet: x64-windows-static
+            pe_machine: '8664'
+          - arch: x86
+            msvc_arch: x86
+            triplet: x86-windows-static
+            pe_machine: '14C'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Meson, Ninja, and pkg-config
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install meson ninja
+          choco install pkgconfiglite --no-progress -y
+
+      - name: Set up MSVC (${{ matrix.msvc_arch }})
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: Cache vcpkg packages (${{ matrix.triplet }})
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:/vcpkg/installed/${{ matrix.triplet }}
+            ~/AppData/Local/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ matrix.triplet }}-sdl2-sdl2ttf-v1
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ matrix.triplet }}-
+
+      - name: Install SDL2 and SDL2_ttf via vcpkg
+        shell: pwsh
+        run: |
+          $vcpkgExe = Join-Path $env:VCPKG_INSTALLATION_ROOT "vcpkg.exe"
+          & $vcpkgExe install "sdl2:${{ matrix.triplet }}" "sdl2-ttf:${{ matrix.triplet }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Patch meson.build version
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          @'
+          import os, re
+          p = 'meson.build'
+          s = open(p, encoding='utf-8').read()
+          s2, n = re.subn(r"(version:\s*')[^']+(')", lambda m: m.group(1) + os.environ['RELEASE_VERSION'] + m.group(2), s, count=1)
+          assert n == 1, 'Failed to patch version in meson.build'
+          open(p, 'w', encoding='utf-8').write(s2)
+          '@ | python -
+
+      - name: Configure, compile, and install with Meson
+        shell: pwsh
+        run: |
+          $vcpkgPrefix = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\${{ matrix.triplet }}"
+          $env:PKG_CONFIG = "C:\ProgramData\chocolatey\bin\pkg-config.exe"
+          $env:PKG_CONFIG_PATH = "$vcpkgPrefix\lib\pkgconfig;$vcpkgPrefix\share\pkgconfig"
+          $env:LIB = "$vcpkgPrefix\lib\manual-link;$vcpkgPrefix\lib;$env:LIB"
+          $env:INCLUDE = "$vcpkgPrefix\include;$env:INCLUDE"
+
+          $prefixDir = "$($env:RUNNER_TEMP -replace '\\','/')/flipclock-prefix-${{ matrix.arch }}"
+          meson setup build `
+            --prefix="$prefixDir" `
+            --buildtype=release `
+            -Ddefault_library=static `
+            -Db_vscrt=mt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          meson compile -C build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          meson install -C build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify PE architecture and static linkage
+        shell: pwsh
+        run: |
+          $scrPath = Join-Path $env:RUNNER_TEMP "flipclock-prefix-${{ matrix.arch }}\flipclock\flipclock.scr"
+          if (-not (Test-Path $scrPath)) {
+            Write-Error "flipclock.scr not found at $scrPath"
+            exit 1
+          }
+          $headers = dumpbin /headers $scrPath | Out-String
+          Write-Host ($headers -split "`n" | Select-String -Pattern "machine" | Out-String)
+          if ($headers -notmatch "${{ matrix.pe_machine }} machine") {
+            Write-Error "Unexpected PE machine header for ${{ matrix.arch }} (expected ${{ matrix.pe_machine }})."
+            exit 1
+          }
+          $deps = dumpbin /dependents $scrPath | Out-String
+          Write-Host $deps
+          foreach ($forbidden in @('SDL2\.dll', 'SDL2_ttf\.dll', 'freetype', 'VCRUNTIME', 'MSVCP')) {
+            if ($deps -match $forbidden) {
+              Write-Error "Unexpected dynamic dependency matching '$forbidden' in static build!"
+              exit 1
+            }
+          }
+
+      - name: Package Windows release archive
+        shell: pwsh
+        run: |
+          $srcDir = Join-Path $env:RUNNER_TEMP "flipclock-prefix-${{ matrix.arch }}\flipclock"
+          $zipName = "flipclock-${{ needs.validate.outputs.tag }}-win-${{ matrix.arch }}.zip"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "$srcDir\*" -DestinationPath "dist\$zipName" -Force
+          Get-Item "dist\$zipName"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flipclock-win-${{ matrix.arch }}
+          path: dist/flipclock-${{ needs.validate.outputs.tag }}-win-${{ matrix.arch }}.zip
+
+  build-linux:
+    name: Build Linux (x86_64)
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build pkg-config libsdl2-dev libsdl2-ttf-dev
+
+      - name: Patch meson.build version
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          python3 - <<'EOF'
+          import os, re
+          p = 'meson.build'
+          s = open(p, encoding='utf-8').read()
+          s2, n = re.subn(r"(version:\s*')[^']+(')", lambda m: m.group(1) + os.environ['RELEASE_VERSION'] + m.group(2), s, count=1)
+          assert n == 1, 'Failed to patch version in meson.build'
+          open(p, 'w', encoding='utf-8').write(s2)
+          EOF
+
+      - name: Configure, compile, and install with Meson
+        run: |
+          meson setup build --prefix=/usr --buildtype=release
+          meson compile -C build
+          DESTDIR="$PWD/staging" meson install -C build
+
+      - name: Verify Linux binary
+        run: |
+          VER="$(./build/flipclock -v)"
+          echo "Binary version: $VER"
+          if [ "$VER" != "${{ needs.validate.outputs.version }}" ]; then
+            echo "::error::Expected version '${{ needs.validate.outputs.version }}', got '$VER'."
+            exit 1
+          fi
+          ./build/flipclock -h
+
+      - name: Package Linux release archive
+        run: |
+          mkdir -p dist
+          TAR_NAME="flipclock-${{ needs.validate.outputs.tag }}-linux-x86_64.tar.gz"
+          tar -C staging -czf "dist/${TAR_NAME}" .
+          ls -lh "dist/${TAR_NAME}"
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flipclock-linux-x86_64
+          path: dist/flipclock-${{ needs.validate.outputs.tag }}-linux-x86_64.tar.gz
+
+  release:
+    name: Tag & Publish GitHub Release
+    needs: [validate, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd dist
+          sha256sum flipclock-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create and push git tag
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" "${{ github.sha }}" -m "Release $TAG"
+          git push origin "$TAG"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.validate.outputs.tag }}
+          name: FlipClock ${{ needs.validate.outputs.tag }}
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          files: dist/*

@@ -1,6 +1,7 @@
 /**
  * Alynx Zhou <alynx.zhou@gmail.com> (https://alynx.one/)
  */
+#include <stdint.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
@@ -31,9 +32,9 @@ int main(int argc, char *argv[])
 		LOG_DEBUG("argv[%d]: %s\n", i, argv[i]);
 #	endif
 #	if defined(_WIN32)
-	char OPT_STRING[] = "hvscp:3wt:f:";
+	char OPT_STRING[] = "hvscp:3wt:f:d:";
 #	else
-	char OPT_STRING[] = "hv3wt:f:";
+	char OPT_STRING[] = "hv3wt:f:d:";
 #	endif
 	int opt = 0;
 	bool exit_after_argument = false;
@@ -87,7 +88,8 @@ int main(int argc, char *argv[])
 			 * Seems Windows print HWND as a decimal number,
 			 * so %p with scanf() is not suitable here.
 			 */
-			app->preview_window = strtoul(argopt, NULL, 0);
+			app->preview_window =
+				(HWND)(uintptr_t)strtoull(argopt, NULL, 0);
 			break;
 #	endif
 		/**
@@ -125,6 +127,20 @@ int main(int argc, char *argv[])
 			if (strlen(app->font_path) == MAX_BUFFER_LENGTH - 1)
 				LOG_ERROR("`font_path` too long, "
 					  "may fail to load.\n");
+			break;
+		case 'd':
+			if (argopt == NULL) {
+				LOG_ERROR("Missing value for option `%c%c`\n",
+					  OPT_START, opt);
+				exit_after_argument = true;
+				break;
+			}
+			app->show_date = true;
+			strncpy(app->date_format, argopt, MAX_BUFFER_LENGTH);
+			app->date_format[MAX_BUFFER_LENGTH - 1] = '\0';
+			if (strlen(app->date_format) == MAX_BUFFER_LENGTH - 1)
+				LOG_ERROR("`date_format` too long, "
+					  "may be truncated.\n");
 			break;
 		case 0:
 			LOG_ERROR("%s: Invalid value `%s`.\n", argv[0], argopt);

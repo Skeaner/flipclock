@@ -1,109 +1,148 @@
-FlipClock
-=========
+# FlipClock
 
-A flip clock screensaver supported by SDL2.
--------------------------------------------
+English | [简体中文](README.zh-CN.md)
 
-[Project Website](https://flipclock.alynx.one)
+A flip clock screensaver powered by SDL2, forked from [AlynxZhou/flipclock](https://github.com/AlynxZhou/flipclock) with enhanced date display, built-in Chinese Heiti font support, periodic anti-burn-in background wave animation, and automated multi-platform GitHub Actions releases.
 
 ![Screenshot](screenshot.png)
 
-# Installation
+## Features
 
-## Distribution Package (Recommended)
+- **Classic Flip Clock Screensaver**: Smooth 60 FPS flip animation with multi-monitor fullscreen and windowed modes, plus low-CPU idle mode when nothing is animating.
+- **Top Date & Weekday Display (No Background)**: Clean, background-free UTF-8 date and weekday display centered above the clock cards, with configurable format (`yyyy-MM-dd EE`, `yyyy/MM/dd EEEE`, etc.), scale (`date_scale`), language (`en` / `zh`), and color.
+- **Built-in Open-Source Chinese Heiti Font**: Bundles **Noto Sans SC Bold** (SIL OFL 1.1), supporting crisp bold clock digits alongside English and Simplified Chinese date formats out of the box.
+- **Anti-Burn-In Background Wave**: Periodically sweeps a soft, 3-layer translucent sine wave across the entire background to exercise pixels and help reduce OLED/LCD burn-in, with configurable interval, duration, and color.
+- **Self-Contained Windows Builds**: Statically linked 64-bit (`x64`) and 32-bit (`x86`) Windows screensaver packages with zero external DLL or VC++ runtime dependencies.
 
-### Arch Linux
+## Installation
 
-#### Install From AUR
+### Windows (64-bit / 32-bit)
 
-You can get PKGBUILD from [FlipClock's AUR page](https://aur.archlinux.org/packages/flipclock/) and build it manually, or use some AUR helpers.
+1. Download `flipclock-vX.Y.Z-win-x64.zip` (recommended for 64-bit Windows) or `flipclock-vX.Y.Z-win-x86.zip` (for 32-bit Windows) from the [Releases page](https://github.com/Skeaner/flipclock/releases).
+2. Extract the archive to a permanent folder (keep all files together — do not move `flipclock.scr` out alone).
+3. Right-click `flipclock.scr` and select **Install** to set it as your Windows screensaver, or double-click `flipclock.scr` to run it directly.
 
-```
-$ paru flipclock
-```
+### Linux (x86_64)
 
-#### Install From `archlinuxcn` Repo
+Download `flipclock-vX.Y.Z-linux-x86_64.tar.gz` from the [Releases page](https://github.com/Skeaner/flipclock/releases), ensure `SDL2` and `SDL2_ttf` runtime libraries are installed, extract, and run:
 
-First [add `archlinuxcn` repo to your system](https://www.archlinuxcn.org/archlinux-cn-repo-and-mirror/), then use `pacman` to install it.
-
-```
-# pacman -S flipclock
-```
-
-### Flatpak
-
-FlipClock is also available as Flatpak on Flathub, you can get it from [FlipClock's Flathub page](https://flathub.org/apps/details/one.alynx.FlipClock), or using `flatpak` CLI tool.
-
-```
-# flatpak install flathub one.alynx.FlipClock && flatpak run one.alynx.FlipClock
+```bash
+./usr/bin/flipclock -f ./usr/share/fonts/flipclock.ttf
 ```
 
-### Other Linux Distributions
+## Keyboard Shortcuts
 
-Please help package FlipClock to your distribution!
+When running directly (not triggered as a Windows screensaver):
 
-### Windows
+| Key | Action |
+| :--- | :--- |
+| `Esc` / `q` | Quit |
+| `t` | Toggle 12-hour (AM/PM) / 24-hour format |
+| `s` | Toggle seconds card |
+| `d` | Toggle top date & weekday display |
+| `w` | Preview / stop anti-burn-in background wave immediately |
+| `f` | Toggle fullscreen / windowed mode |
 
-Just download file with `win` in its name from [release page](https://github.com/AlynxZhou/flipclock/releases/), extract it and right click `flipclock.scr` to install it as a screensaver. Please note I may not have time to build every version for Windows, just pick the latest available one.
+## Configuration
+
+- **Windows**: Edit `flipclock.conf` in the same folder as `flipclock.scr`.
+- **Linux**: Reads `$XDG_CONFIG_HOME/flipclock.conf`, then `$HOME/.config/flipclock.conf`, then `/etc/flipclock.conf` (or `sysconfdir`).
+
+> **Tip**: If you put Chinese characters inside `date_format` (e.g. `yyyy年MM月dd日 EEEE`), save `flipclock.conf` with **UTF-8** encoding.
+
+### Configuration Options
+
+| Option | Default | Description |
+| :--- | :--- | :--- |
+| `ampm` | `false` | Set `true` for 12-hour format with AM/PM indicator. |
+| `full` | `true` | Set `false` to start in windowed mode (ignored when launched as a Windows screensaver). |
+| `show_second` | `false` | Set `true` to show the seconds flip card. |
+| `font` | `flipclock.ttf` | Custom `.ttf`/`.otf` font path (shared by clock cards and date text). |
+| `text_scale` | `1.0` | Scale factor for card digits relative to card size. |
+| `card_scale` | `1.0` | Scale factor for flip cards (also scales digits). |
+| `text_color` | `#d0d0d0ff` | Text color in `#rrggbb` or `#rrggbbaa` hex format. |
+| `box_color` | `#202020ff` | Flip card background color. |
+| `background_color` | `#000000ff` | Screen background color. |
+| `show_date` | `true` | Set `false` to hide the top date & weekday display. |
+| `date_format` | `yyyy-MM-dd EE` | Date format pattern (see token table below). |
+| `date_scale` | `1.0` | Scale factor for the top date text size. |
+| `date_lang` | `en` | Language for weekday & month names: `en` (English) or `zh` (Chinese). |
+| `date_color` | *(follows `text_color`)* | Override date text color in `#rrggbb[aa]` format. |
+| `show_wave` | `true` | Set `false` to disable the periodic anti-burn-in background wave. |
+| `wave_interval` | `300` | Interval in seconds between anti-burn-in wave sweeps. |
+| `wave_duration` | `10` | Duration in seconds of each wave sweep (minimum `2`). |
+| `wave_color` | `#2b6cb050` | Color and max opacity (`#rrggbbaa`) of the background wave. |
+
+### Date Format Tokens
+
+| Token | Meaning | `date_lang = en` | `date_lang = zh` |
+| :--- | :--- | :--- | :--- |
+| `yyyy` / `yy` | 4-digit / 2-digit year | `2026` / `26` | `2026` / `26` |
+| `MMMM` / `MMM` | Full / abbreviated month | `December` / `Dec` | `十二月` / `12月` |
+| `MM` / `M` | Zero-padded / unpadded month | `12` / `05` / `5` | `12` / `05` / `5` |
+| `dd` / `d` | Zero-padded / unpadded day | `22` / `03` / `3` | `22` / `03` / `3` |
+| `EEEE` | Full weekday name | `Tuesday` | `星期二` |
+| `E` / `EE` / `EEE` | Abbreviated weekday name | `Tue` | `周二` |
+| `'...'` | Escaped literal text | `'Week'` -> `Week` | `'第'` -> `第` |
+
+Examples:
+- `date_format = yyyy-MM-dd EE` (`date_lang = en`) -> `2026-12-22 Tue`
+- `date_format = EEEE, MMMM d, yyyy` (`date_lang = en`) -> `Tuesday, December 22, 2026`
+- `date_format = yyyy年MM月dd日 EEEE` (`date_lang = zh`) -> `2026年12月22日 星期二`
+
+### Command-Line Options
+
+Use `-` on Linux/macOS and `/` on Windows (e.g. `flipclock.scr /w /3 /d "yyyy/MM/dd EEEE"`):
+
+- `-h`: Show help and exit.
+- `-v`: Show version and exit.
+- `-w`: Run in windowed mode.
+- `-3`: Show seconds card.
+- `-t <12|24>`: Use 12-hour or 24-hour clock format.
+- `-f <font>`: Load a custom font file.
+- `-d <format>`: Set custom top date format string.
+- `/s`, `/c`, `/p <HWND>`: Windows screensaver standard arguments.
 
 ## Build From Source
 
 ### Linux
 
-1. Install a C compiler, Meson, Ninja, libc, libm, SDL2 and SDL2_ttf.
-2. `mkdir build && cd build && meson setup . .. && meson compile`
-3. `./flipclock -f ../dists/flipclock.ttf`
-4. If you want to install this to your system, you could use `mkdir build && cd build && meson setup --prefix=/usr --buildtype=release . .. && meson compile && sudo meson install`.
-
-### Windows
-
-I saw a windows user says "This program has dlls in its folder so it's not simple!" and I got angry. Anyone who knows compiling, linking and loading won't complain. It might be quite hard for some Windows users to understand how hard to build static libraries. Windows is a horrible platform for developers: there is no package manager so you have to package all dependencies, Visual Studio is slow and complex on adding dependenvies. Thanks to Meson which handles all dirty things, its SDL2 wrap works good and I managed to tweak it to build a static linked program automatically if no pre-built dependency found.
-
-1. Install Meson, Ninja, Visual Studio.
-2. Create a prefix directory, for example `d:/flipclock-prefix`, program files will be installed into it.
-3. Open `x64 Native Tools Command Prompt for VS 2019` from Start Menu, or other architectures you need.
-4. Change dir to where you put this project. Run `mkdir build && cd build && meson setup --prefix=d:/flipclock-prefix --buildtype=release . .. && meson compile && meson install`. You can change prefix argument to other path you created in Step 2, but you need to use UNIX style slash instead of backslash because it's escape character in C.
-5. Go to `flipclock` dir under your prefix directory, you can now find `flipclock.scr` and right click it to install it as a screensaver.
-
-### Android
-
-See [flipclock-android](https://github.com/AlynxZhou/flipclock-android/). It may be obsolete because I don't have enough time to update the Android wrapper.
-
-# Configuration
-
-On Linux, program will first use `$XDG_CONFIG_HOME/flipclock.conf`, if `XDG_CONFIG_HOME` is not set or file does not exist, it will use `$HOME/.config/flipclock.conf`. If per-user configuration file does not exist, it will use `/etc/flipclock.conf` or `flipclock.conf` under `sysconfdir` you choosed while building.
-
-If you want to run this program under Wayland, you can set environment variable `SDL_VIDEODRIVER` to `wayland`:
-
-```
-SDL_VIDEODRIVER=wayland
+```bash
+# Install C compiler, meson, ninja, SDL2, and SDL2_ttf development packages
+meson setup build --prefix=/usr --buildtype=release
+meson compile -C build
+./build/flipclock -f ./dists/flipclock.ttf
+# Optional system-wide install:
+sudo meson install -C build
 ```
 
-On Windows, program will use `flipclock.conf` under the same directory as program.
+If running on Wayland, you can set `SDL_VIDEODRIVER=wayland`.
 
-`flipclock.conf` should be installed with the binary by Meson.
+### Windows (MSVC + vcpkg Static Build)
 
-# About Fullscreen and Multi-Monitor
+1. Install Visual Studio 2022 (C++ Desktop workload), Python, Meson, Ninja, `pkgconf`, and `vcpkg`.
+2. Install static dependencies via `vcpkg` (`x64-windows-static` for 64-bit, or `x86-windows-static` for 32-bit):
+   ```powershell
+   vcpkg install sdl2:x64-windows-static sdl2-ttf:x64-windows-static
+   ```
+3. Open **x64 Native Tools Command Prompt for VS 2022** (or **x86 Native Tools Command Prompt** for 32-bit), set `PKG_CONFIG_PATH` to `<vcpkg>/installed/x64-windows-static/lib/pkgconfig`, and build:
+   ```powershell
+   meson setup build --prefix=D:/flipclock-prefix --buildtype=release -Ddefault_library=static -Db_vscrt=mt
+   meson compile -C build
+   meson install -C build
+   ```
+4. Find `flipclock.scr` and accompanying files under `D:/flipclock-prefix/flipclock/`.
 
-This program has multi-monitor support when it is started as fullscreen, but adding/removing monitors while program is running is not supported, and you should not do this.
+## Automated Release via GitHub Actions
 
-If you run this program in windowed mode (`-w`), it will only create one window.
+This repository includes [`.github/workflows/release.yml`](.github/workflows/release.yml) for one-click versioned releases:
 
-# Contribution
+1. Go to the **Actions** tab on GitHub and select **Release**.
+2. Click **Run workflow**, enter the version number (e.g. `2.11.0` or `v2.11.0`), and optionally check **Mark as prerelease**.
+3. The workflow validates the version, builds **Windows x64**, **Windows x86**, and **Linux x86_64** in parallel, verifies the Windows binaries are statically linked, tags the commit as `v<version>`, and publishes a GitHub Release with all three packages attached.
 
-If you want some features and you can implement it, PRs are always welcome, but there are some rules or personal habits:
+## Credits & License
 
-- If you are writing multi-line comment, please use the same style with existing comments. Comments should always occupy a new line. If your comment is longer than Column 80, break it into block comment with `/* */` (but don't break long URL, it's fine), don't use `//` for block comment.
-- You can use all **C11** features freely.
-- Try to use C standard functions first, until you are implementing some platform-dependent features that libc does not support. Do use preprocessor (`_WIN32`, `__ANDROID__` and `__linux__`) for platform-dependent code. (Note: Android will also define `__linux__`, so if you are targeting traditional Linux distributions, please use `defined(__linux__) && !defined(__ANDROID__)`.)
-- Use `RETURN_IF_FAIL(EXPR)` or `RETURN_VAL_IF_FAIL(EXPR, VAL)` from `flipclock.h` to check arguments for newly added functions.
-- Try not to pull new dependencies into project other than SDL2 and SDL2_ttf, it's too brain damage to add dependencies when building on Windows, building on this platform is a disaster and packaging on this platform is a mistery.
-- **When you are coding please use [Linux kernel coding style](https://www.kernel.org/doc/html/latest/process/coding-style.html).** There is a `.clang-format` for this project, please run `clang-format` yourself before committing something. It will keep most coding style consistent.
-- There are still some coding style `clang-format` cannot change, please keep the same as existing code. For example, add period for all comments and printed text, add `\n` yourself for logging.
-- Prefer to `++i`, except when you really need `i` before increasement.
-- I prefer to write commit message in past tense, capitalize the first character and add period. For example "Added new feature.", "Updated README.md.".
-- If you added new options to configuration file and you are able to write Chinese, please also update `dists/请先读我.txt`. This file is a README for Chinese Windows users and **should use GB2312 as encoding and CRLF as return**.
-
-# License
-
-[Apache-2.0](./LICENSE)
+- Original project: [AlynxZhou/flipclock](https://github.com/AlynxZhou/flipclock)
+- Bundled font: **Noto Sans SC Bold** ([SIL Open Font License 1.1](https://openfontlicense.org/))
+- Project license: [Apache-2.0](./LICENSE)

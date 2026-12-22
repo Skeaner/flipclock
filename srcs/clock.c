@@ -1,4 +1,3 @@
-#include "srcs/card.h"
 #include <ctype.h>
 #include <errno.h>
 #include <math.h>
@@ -11,6 +10,191 @@
 
 #define WINDOW_WIDTH 800
 #define WINDOW_HEIGHT 600
+#define PI 3.14159265358979323846
+
+static void _flipclock_clock_close_date_font(struct flipclock_clock *clock)
+{
+	RETURN_IF_FAIL(clock != NULL);
+
+	if (clock->date_font != NULL) {
+		TTF_CloseFont(clock->date_font);
+		clock->date_font = NULL;
+		clock->date_font_size = 0;
+	}
+}
+
+static void _flipclock_clock_open_date_font(struct flipclock_clock *clock,
+					    int font_size)
+{
+	RETURN_IF_FAIL(clock != NULL);
+
+	if (font_size < 1)
+		font_size = 1;
+	if (clock->date_font != NULL && clock->date_font_size == font_size)
+		return;
+	_flipclock_clock_close_date_font(clock);
+	LOG_DEBUG("Opening date font from `%s` with size `%d`.\n",
+		  clock->app->font_path, font_size);
+	clock->date_font = TTF_OpenFont(clock->app->font_path, font_size);
+	if (clock->date_font == NULL) {
+		LOG_ERROR("%s\n", TTF_GetError());
+		exit(EXIT_FAILURE);
+	}
+	clock->date_font_size = font_size;
+}
+
+static void _flipclock_clock_destroy_date_texture(struct flipclock_clock *clock)
+{
+	RETURN_IF_FAIL(clock != NULL);
+
+	if (clock->date_texture != NULL) {
+		SDL_DestroyTexture(clock->date_texture);
+		clock->date_texture = NULL;
+	}
+}
+
+static void _flipclock_clock_render_date(struct flipclock_clock *clock)
+{
+	RETURN_IF_FAIL(clock != NULL);
+
+	const struct flipclock *app = clock->app;
+	_flipclock_clock_destroy_date_texture(clock);
+	if (!app->show_date || clock->date_text[0] == '\0' ||
+	    clock->date_font == NULL)
+		return;
+
+	SDL_Color color = app->has_date_color ? app->date_color :
+						app->text_color;
+	SDL_Surface *surface =
+		TTF_RenderUTF8_Blended(clock->date_font, clock->date_text,
+				       color);
+	if (surface == NULL) {
+		LOG_ERROR("%s\n", TTF_GetError());
+		return;
+	}
+	clock->date_texture =
+		SDL_CreateTextureFromSurface(clock->renderer, surface);
+	if (clock->date_texture == NULL) {
+		LOG_ERROR("%s\n", SDL_GetError());
+		SDL_FreeSurface(surface);
+		return;
+	}
+	SDL_SetTextureBlendMode(clock->date_texture, SDL_BLENDMODE_BLEND);
+	int dst_w = surface->w;
+	int dst_h = surface->h;
+	SDL_FreeSurface(surface);
+
+	int max_w = (int)(clock->w * 0.9);
+	if (max_w > 0 && dst_w > max_w) {
+		double ratio = (double)max_w / dst_w;
+		dst_w = (int)(dst_w * ratio);
+		dst_h = (int)(dst_h * ratio);
+	}
+	if (dst_w < 1)
+		dst_w = 1;
+	if (dst_h < 1)
+		dst_h = 1;
+	clock->date_rect.x = (clock->w - dst_w) / 2;
+	clock->date_rect.y = clock->date_area_y +
+			     (clock->date_area_h - dst_h) / 2;
+	if (clock->date_rect.y < 0)
+		clock->date_rect.y = 0;
+	clock->date_rect.w = dst_w;
+	clock->date_rect.h = dst_h;
+}
+
+static void _flipclock_clock_draw_wave(struct flipclock_clock *clock)
+{
+	RETURN_IF_FAIL(clock != NULL);
+
+	const struct flipclock *app = clock->app;
+	if (!app->wave_active || app->wave_duration <= 0 || clock->w <= 0 ||
+	    clock->h <= 0)
+		return;
+
+	Uint32 elapsed_ms = SDL_GetTicks() - app->wave_start_tick;
+	double duration_ms = (double)app->wave_duration * 1000.0;
+	double p = (double)elapsed_ms / duration_ms;
+	if (p < 0.0)
+		p = 0.0;
+	if (p >= 1.0)
+		return;
+
+	// Smoothstep fade-in and fade-out over the first and last 15%.
+	double fade = 1.0;
+	if (p < 0.15) {
+		double t = p / 0.15;
+		fade = t * t * (3.0 - 2.0 * t);
+	} else if (p > 0.85) {
+		double t = (1.0 - p) / 0.15;
+		fade = t * t * (3.0 - 2.0 * t);
+	}
+
+	// Tide rises from bottom across the entire viewport and recedes.
+	double tide = sin(PI * p);
+	double time_sec = (double)elapsed_ms / 1000.0;
+
+	static const double wl_ratio[3] = { 0.85, 0.60, 0.42 };
+	static const double amp_ratio[3] = { 0.045, 0.032, 0.022 };
+	static const double speed[3] = { 1.4, -2.1, 2.9 };
+	static const double phase_off[3] = { 0.0, 2.1, 4.3 };
+	static const double y_off_ratio[3] = { -0.04, 0.0, 0.04 };
+	static const double alpha_mul[3] = { 0.45, 0.70, 1.00 };
+
+	int step = clock->w / 240;
+	if (step < 2)
+		step = 2;
+
+	for (int l = 0; l < 3; ++l) {
+		double base_y =
+			clock->h * (1.08 + y_off_ratio[l] - 1.16 * tide);
+		double amp = clock->h * amp_ratio[l];
+		double freq = (2.0 * PI) / (clock->w * wl_ratio[l]);
+		double phase = time_sec * speed[l] + phase_off[l];
+		Uint8 alpha = (Uint8)(app->wave_color.a * alpha_mul[l] * fade);
+		if (alpha == 0)
+			continue;
+
+		SDL_SetRenderDrawColor(clock->renderer, app->wave_color.r,
+				       app->wave_color.g, app->wave_color.b,
+				       alpha);
+		for (int x = 0; x < clock->w; x += step) {
+			int wy = (int)(base_y + amp * sin(freq * x + phase));
+			if (wy < 0)
+				wy = 0;
+			if (wy < clock->h) {
+				SDL_Rect col = { x, wy, step, clock->h - wy };
+				SDL_RenderFillRect(clock->renderer, &col);
+			}
+		}
+
+		// Soft crest highlight on the front wave layer.
+		if (l == 2) {
+			Uint8 cr = (Uint8)(app->wave_color.r +
+					   (255 - app->wave_color.r) / 3);
+			Uint8 cg = (Uint8)(app->wave_color.g +
+					   (255 - app->wave_color.g) / 3);
+			Uint8 cb = (Uint8)(app->wave_color.b +
+					   (255 - app->wave_color.b) / 3);
+			int ca_val = (alpha * 3) / 2;
+			Uint8 ca = (Uint8)(ca_val > 255 ? 255 : ca_val);
+			int crest_h = clock->h / 240;
+			if (crest_h < 2)
+				crest_h = 2;
+			SDL_SetRenderDrawColor(clock->renderer, cr, cg, cb, ca);
+			for (int x = 0; x < clock->w; x += step) {
+				int wy = (int)(base_y +
+					       amp * sin(freq * x + phase));
+				if (wy >= 0 && wy < clock->h) {
+					SDL_Rect crest = { x, wy, step,
+							   crest_h };
+					SDL_RenderFillRect(clock->renderer,
+							   &crest);
+				}
+			}
+		}
+	}
+}
 
 static void _flipclock_clock_update_layout(struct flipclock_clock *clock)
 {
@@ -22,6 +206,10 @@ static void _flipclock_clock_update_layout(struct flipclock_clock *clock)
 	SDL_Rect second_rect;
 	int cards_length = app->show_second ? 3 : 2;
 	int spaces_length = cards_length + 1;
+	bool landscape = clock->w >= clock->h;
+	int space_size;
+	int card_size;
+
 	// space/card = 1/8.
 	/**
 	 * In best condition, we have 1 + 8 + 1 + 8 + 1. However, the other
@@ -29,18 +217,72 @@ static void _flipclock_clock_update_layout(struct flipclock_clock *clock)
 	 * will enlarge the spaces of begining and end, so only care about
 	 * spaces between cards when calculating position.
 	 */
-	if (clock->w >= clock->h) {
-		int space_size = clock->w / (cards_length * 8 + spaces_length);
-		int min_height = clock->h * 0.8;
+	if (landscape) {
+		space_size = clock->w / (cards_length * 8 + spaces_length);
+		int min_height = (int)(clock->h * 0.8);
 		int min_width =
 			clock->w * 8 / (cards_length * 8 + spaces_length);
-		int card_size = min_height < min_width ? min_height : min_width;
-		card_size *= app->card_scale;
+		card_size = min_height < min_width ? min_height : min_width;
+	} else {
+		space_size = clock->h / (cards_length * 8 + spaces_length);
+		int min_width = (int)(clock->w * 0.8);
+		int min_height =
+			clock->h * 8 / (cards_length * 8 + spaces_length);
+		card_size = min_height < min_width ? min_height : min_width;
+	}
+	card_size = (int)(card_size * app->card_scale);
+	if (card_size < 1)
+		card_size = 1;
 
+	int cards_block_h = landscape ?
+				    card_size :
+				    (card_size * cards_length +
+				     space_size * (spaces_length - 2));
+	int cards_top = (clock->h - cards_block_h) / 2;
+
+	if (app->show_date) {
+		int date_font_size = (int)(card_size * 0.14 * app->date_scale);
+		if (date_font_size < 1)
+			date_font_size = 1;
+		_flipclock_clock_open_date_font(clock, date_font_size);
+		int date_h = TTF_FontHeight(clock->date_font);
+		int date_gap = space_size / 2;
+		int max_total_h = (int)(clock->h * 0.92);
+		int total_h = date_h + date_gap + cards_block_h;
+		if (max_total_h > 0 && total_h > max_total_h) {
+			double shrink = (double)max_total_h / total_h;
+			card_size = (int)(card_size * shrink);
+			if (card_size < 1)
+				card_size = 1;
+			space_size = (int)(space_size * shrink);
+			date_gap = space_size / 2;
+			date_font_size =
+				(int)(card_size * 0.14 * app->date_scale);
+			if (date_font_size < 1)
+				date_font_size = 1;
+			_flipclock_clock_open_date_font(clock, date_font_size);
+			date_h = TTF_FontHeight(clock->date_font);
+			cards_block_h =
+				landscape ?
+					card_size :
+					(card_size * cards_length +
+					 space_size * (spaces_length - 2));
+			total_h = date_h + date_gap + cards_block_h;
+		}
+		int block_top = (clock->h - total_h) / 2;
+		if (block_top < 0)
+			block_top = 0;
+		clock->date_area_y = block_top;
+		clock->date_area_h = date_h;
+		cards_top = block_top + date_h + date_gap;
+		clock->date_should_redraw = true;
+	}
+
+	if (landscape) {
 		hour_rect.x = (clock->w - card_size * cards_length -
 			       space_size * (spaces_length - 2)) /
 			      2;
-		hour_rect.y = (clock->h - card_size) / 2;
+		hour_rect.y = cards_top;
 		hour_rect.w = card_size;
 		hour_rect.h = card_size;
 		flipclock_card_set_rect(clock->hour, hour_rect);
@@ -60,17 +302,8 @@ static void _flipclock_clock_update_layout(struct flipclock_clock *clock)
 			flipclock_card_set_rect(clock->second, second_rect);
 		}
 	} else {
-		int space_size = clock->h / (cards_length * 8 + spaces_length);
-		int min_width = clock->w * 0.8;
-		int min_height =
-			clock->h * 8 / (cards_length * 8 + spaces_length);
-		int card_size = min_height < min_width ? min_height : min_width;
-		card_size *= app->card_scale;
-
 		hour_rect.x = (clock->w - card_size) / 2;
-		hour_rect.y = (clock->h - card_size * cards_length -
-			       space_size * (spaces_length - 2)) /
-			      2;
+		hour_rect.y = cards_top;
 		hour_rect.w = card_size;
 		hour_rect.h = card_size;
 		flipclock_card_set_rect(clock->hour, hour_rect);
@@ -135,6 +368,17 @@ struct flipclock_clock *flipclock_clock_create(struct flipclock *app, int i)
 		exit(EXIT_FAILURE);
 	}
 	clock->app = app;
+	clock->date_font = NULL;
+	clock->date_texture = NULL;
+	clock->date_rect.x = 0;
+	clock->date_rect.y = 0;
+	clock->date_rect.w = 0;
+	clock->date_rect.h = 0;
+	clock->date_font_size = 0;
+	clock->date_area_y = 0;
+	clock->date_area_h = 0;
+	clock->date_text[0] = '\0';
+	clock->date_should_redraw = false;
 	clock->waiting = false;
 	clock->i = i;
 	SDL_Rect display_bounds;
@@ -189,6 +433,17 @@ struct flipclock_clock *flipclock_clock_create_preview(struct flipclock *app)
 		exit(EXIT_FAILURE);
 	}
 	clock->app = app;
+	clock->date_font = NULL;
+	clock->date_texture = NULL;
+	clock->date_rect.x = 0;
+	clock->date_rect.y = 0;
+	clock->date_rect.w = 0;
+	clock->date_rect.h = 0;
+	clock->date_font_size = 0;
+	clock->date_area_y = 0;
+	clock->date_area_h = 0;
+	clock->date_text[0] = '\0';
+	clock->date_should_redraw = false;
 	clock->waiting = false;
 	clock->i = 0;
 	clock->window = SDL_CreateWindowFrom(app->preview_window);
@@ -228,6 +483,18 @@ void flipclock_clock_set_show_second(struct flipclock_clock *clock,
 		}
 	}
 	// Toggling seconds always changes size.
+	_flipclock_clock_update_layout(clock);
+}
+
+void flipclock_clock_set_show_date(struct flipclock_clock *clock,
+				   bool show_date)
+{
+	RETURN_IF_FAIL(clock != NULL);
+
+	if (!show_date) {
+		_flipclock_clock_destroy_date_texture(clock);
+		_flipclock_clock_close_date_font(clock);
+	}
 	_flipclock_clock_update_layout(clock);
 }
 
@@ -332,6 +599,20 @@ void flipclock_clock_set_ampm(struct flipclock_clock *clock, const char ampm[])
 	// Set ampm should never flip a card.
 }
 
+void flipclock_clock_set_date(struct flipclock_clock *clock, const char date[])
+{
+	// Text can be NULL to clear date.
+	RETURN_IF_FAIL(clock != NULL);
+
+	if (date == NULL) {
+		clock->date_text[0] = '\0';
+	} else {
+		strncpy(clock->date_text, date, MAX_BUFFER_LENGTH);
+		clock->date_text[MAX_BUFFER_LENGTH - 1] = '\0';
+	}
+	clock->date_should_redraw = true;
+}
+
 void flipclock_clock_handle_window_event(struct flipclock_clock *clock,
 					 SDL_Event event)
 {
@@ -397,6 +678,18 @@ void flipclock_clock_animate(struct flipclock_clock *clock)
 			       app->background_color.a);
 	SDL_RenderClear(clock->renderer);
 
+	_flipclock_clock_draw_wave(clock);
+
+	if (app->show_date) {
+		if (clock->date_should_redraw) {
+			_flipclock_clock_render_date(clock);
+			clock->date_should_redraw = false;
+		}
+		if (clock->date_texture != NULL)
+			SDL_RenderCopy(clock->renderer, clock->date_texture,
+				       NULL, &clock->date_rect);
+	}
+
 	flipclock_card_animate(clock->hour);
 	flipclock_card_animate(clock->minute);
 	if (app->show_second)
@@ -410,7 +703,8 @@ bool flipclock_clock_is_animating(struct flipclock_clock *clock)
 	if (clock == NULL)
 		return false;
 
-	return flipclock_card_is_animating(clock->hour) ||
+	return clock->app->wave_active ||
+	       flipclock_card_is_animating(clock->hour) ||
 	       flipclock_card_is_animating(clock->minute) ||
 	       flipclock_card_is_animating(clock->second);
 }
@@ -419,6 +713,8 @@ void flipclock_clock_destroy(struct flipclock_clock *clock)
 {
 	RETURN_IF_FAIL(clock != NULL);
 
+	_flipclock_clock_destroy_date_texture(clock);
+	_flipclock_clock_close_date_font(clock);
 	flipclock_card_destory(clock->hour);
 	flipclock_card_destory(clock->minute);
 	if (clock->second != NULL)

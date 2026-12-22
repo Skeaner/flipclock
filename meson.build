@@ -16,6 +16,9 @@ project(
 cc = meson.get_compiler('c')
 
 c_args = []
+if cc.get_id() == 'msvc'
+  c_args += ['/utf-8']
+endif
 if get_option('debug') == true
   warning_level = 3
   c_args += ['-D__DEBUG__']
@@ -68,9 +71,16 @@ if host_machine.system() == 'linux'
   dependencies += [m]
 endif
 # Wrap files will be used as fallback.
-sdl2 = dependency('sdl2', required: true)
-sdl2_ttf = dependency('SDL2_ttf', required: true)
+win_static = host_machine.system() == 'windows' and get_option('default_library') == 'static'
+sdl2 = dependency('sdl2', static: win_static, required: true)
+sdl2_ttf = dependency('SDL2_ttf', static: win_static, required: true)
 dependencies += [sdl2, sdl2_ttf]
+if host_machine.system() == 'windows'
+  sdl2main = cc.find_library('SDL2main', required: false)
+  if sdl2main.found()
+    dependencies += [sdl2main]
+  endif
+endif
 
 if host_machine.system() == 'linux' or host_machine.system() == 'darwin'
   executable(

@@ -3,6 +3,7 @@
  */
 #include <ctype.h>
 #include <errno.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -72,13 +73,31 @@ struct flipclock *flipclock_create(void)
 	app->background_color.g = 0x00;
 	app->background_color.b = 0x00;
 	app->background_color.a = 0xff;
+	app->date_color = app->text_color;
+	app->has_date_color = false;
+	app->wave_color.r = 0x2b;
+	app->wave_color.g = 0x6c;
+	app->wave_color.b = 0xb0;
+	app->wave_color.a = 0x50;
 	app->ampm = false;
 	app->full = true;
 	app->show_second = false;
+	app->show_date = true;
+	app->show_wave = true;
+	app->wave_active = false;
+	app->wave_interval = 300;
+	app->wave_duration = 10;
+	app->wave_start_tick = 0;
+	app->wave_last_tick = SDL_GetTicks();
 	app->font_path[0] = '\0';
 	app->conf_path[0] = '\0';
+	strncpy(app->date_format, "yyyy-MM-dd EE", MAX_BUFFER_LENGTH);
+	app->date_format[MAX_BUFFER_LENGTH - 1] = '\0';
+	strncpy(app->date_lang, "en", sizeof(app->date_lang));
+	app->date_lang[sizeof(app->date_lang) - 1] = '\0';
 	app->text_scale = 1.0;
 	app->card_scale = 1.0;
+	app->date_scale = 1.0;
 #if defined(_WIN32)
 	app->preview = false;
 	app->screensaver = false;
@@ -357,6 +376,68 @@ static void _flipclock_apply_key_value(struct flipclock *app, const char key[],
 			app->background_color = parsed_color;
 		else
 			LOG_ERROR("Failed to parse `background_color`!\n");
+	} else if (!strcmp(key, "show_date")) {
+		if (!strcmp(value, "true"))
+			app->show_date = true;
+		else if (!strcmp(value, "false"))
+			app->show_date = false;
+		else
+			LOG_ERROR("Invalid value `%s` for `show_date`!\n",
+				  value);
+	} else if (!strcmp(key, "date_format")) {
+		strncpy(app->date_format, value, MAX_BUFFER_LENGTH);
+		app->date_format[MAX_BUFFER_LENGTH - 1] = '\0';
+		if (strlen(app->date_format) == MAX_BUFFER_LENGTH - 1)
+			LOG_ERROR("`date_format` too long, may be truncated.\n");
+	} else if (!strcmp(key, "date_scale")) {
+		double scale = strtod(value, NULL);
+		if (scale > 0.0)
+			app->date_scale = scale;
+		else
+			LOG_ERROR("Invalid value `%s` for `date_scale`!\n",
+				  value);
+	} else if (!strcmp(key, "date_lang")) {
+		if (!strcmp(value, "en") || !strcmp(value, "zh")) {
+			strncpy(app->date_lang, value, sizeof(app->date_lang));
+			app->date_lang[sizeof(app->date_lang) - 1] = '\0';
+		} else {
+			LOG_ERROR("Invalid value `%s` for `date_lang`!\n",
+				  value);
+		}
+	} else if (!strcmp(key, "date_color")) {
+		if (!_flipclock_parse_color(value, &parsed_color)) {
+			app->date_color = parsed_color;
+			app->has_date_color = true;
+		} else {
+			LOG_ERROR("Failed to parse `date_color`!\n");
+		}
+	} else if (!strcmp(key, "show_wave")) {
+		if (!strcmp(value, "true"))
+			app->show_wave = true;
+		else if (!strcmp(value, "false"))
+			app->show_wave = false;
+		else
+			LOG_ERROR("Invalid value `%s` for `show_wave`!\n",
+				  value);
+	} else if (!strcmp(key, "wave_interval")) {
+		int interval = atoi(value);
+		if (interval > 0)
+			app->wave_interval = interval;
+		else
+			LOG_ERROR("Invalid value `%s` for `wave_interval`!\n",
+				  value);
+	} else if (!strcmp(key, "wave_duration")) {
+		int duration = atoi(value);
+		if (duration >= 2)
+			app->wave_duration = duration;
+		else
+			LOG_ERROR("Invalid value `%s` for `wave_duration`!\n",
+				  value);
+	} else if (!strcmp(key, "wave_color")) {
+		if (!_flipclock_parse_color(value, &parsed_color))
+			app->wave_color = parsed_color;
+		else
+			LOG_ERROR("Failed to parse `wave_color`!\n");
 	} else {
 		LOG_ERROR("Unknown key `%s`.\n", key);
 	}
@@ -441,8 +522,8 @@ static void _flipclock_get_preview_lock_path_win32(HWND preview_window,
 	 * User can open more than screensaver chooser,
 	 * so we need to add HWND as part of lock file name.
 	 */
-	snprintf(preview_lock_path, MAX_BUFFER_LENGTH, "%s\\flipclock.%lu.lock",
-		 program_dir, preview_window);
+	snprintf(preview_lock_path, MAX_BUFFER_LENGTH, "%s\\flipclock.%llu.lock",
+		 program_dir, (unsigned long long)(uintptr_t)preview_window);
 	preview_lock_path[MAX_BUFFER_LENGTH - 1] = '\0';
 	if (strlen(preview_lock_path) == MAX_BUFFER_LENGTH - 1)
 		LOG_ERROR("`preview_lock_path` too long, may fail to load.\n");
@@ -474,7 +555,8 @@ static void _flipclock_lock_preview_win32(struct flipclock *app)
 		exit(EXIT_FAILURE);
 	}
 	preview_lock = fopen(preview_lock_path, "w");
-	fprintf(preview_lock, "%lu\n", app->preview_window);
+	fprintf(preview_lock, "%llu\n",
+		(unsigned long long)(uintptr_t)app->preview_window);
 	fclose(preview_lock);
 	atexit(_flipclock_remove_preview_lock_win32);
 }
@@ -528,6 +610,225 @@ static void _flipclock_set_show_second(struct flipclock *app, bool show_second)
 		if (app->clocks[i] == NULL)
 			continue;
 		flipclock_clock_set_show_second(app->clocks[i], show_second);
+	}
+}
+
+static void _flipclock_set_show_date(struct flipclock *app, bool show_date)
+{
+	RETURN_IF_FAIL(app != NULL);
+
+	app->show_date = show_date;
+	for (int i = 0; i < app->clocks_length; ++i) {
+		if (app->clocks[i] == NULL)
+			continue;
+		flipclock_clock_set_show_date(app->clocks[i], show_date);
+	}
+}
+
+static void _flipclock_append_str(char out[], size_t out_size, size_t *pos,
+				  const char str[])
+{
+	if (out_size == 0 || *pos >= out_size - 1)
+		return;
+	while (*str != '\0' && *pos < out_size - 1) {
+		out[*pos] = *str;
+		++(*pos);
+		++str;
+	}
+	out[*pos] = '\0';
+}
+
+static void _flipclock_format_date(char out[], size_t out_size,
+				   const char fmt[], const char lang[],
+				   const struct tm *now)
+{
+	RETURN_IF_FAIL(out != NULL);
+	RETURN_IF_FAIL(out_size > 0);
+	RETURN_IF_FAIL(fmt != NULL);
+	RETURN_IF_FAIL(lang != NULL);
+	RETURN_IF_FAIL(now != NULL);
+
+	static const char *const wday_en_short[7] = {
+		"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
+	};
+	static const char *const wday_en_full[7] = {
+		"Sunday",   "Monday", "Tuesday", "Wednesday",
+		"Thursday", "Friday", "Saturday"
+	};
+	static const char *const wday_zh_short[7] = {
+		"\xe5\x91\xa8\xe6\x97\xa5", "\xe5\x91\xa8\xe4\xb8\x80",
+		"\xe5\x91\xa8\xe4\xba\x8c", "\xe5\x91\xa8\xe4\xb8\x89",
+		"\xe5\x91\xa8\xe5\x9b\x9b", "\xe5\x91\xa8\xe4\xba\x94",
+		"\xe5\x91\xa8\xe5\x85\xad"
+	};
+	static const char *const wday_zh_full[7] = {
+		"\xe6\x98\x9f\xe6\x9c\x9f\xe6\x97\xa5",
+		"\xe6\x98\x9f\xe6\x9c\x9f\xe4\xb8\x80",
+		"\xe6\x98\x9f\xe6\x9c\x9f\xe4\xba\x8c",
+		"\xe6\x98\x9f\xe6\x9c\x9f\xe4\xb8\x89",
+		"\xe6\x98\x9f\xe6\x9c\x9f\xe5\x9b\x9b",
+		"\xe6\x98\x9f\xe6\x9c\x9f\xe4\xba\x94",
+		"\xe6\x98\x9f\xe6\x9c\x9f\xe5\x85\xad"
+	};
+	static const char *const mon_en_short[12] = {
+		"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+	};
+	static const char *const mon_en_full[12] = {
+		"January", "February", "March",	    "April",
+		"May",	   "June",     "July",	    "August",
+		"September", "October", "November", "December"
+	};
+	static const char *const mon_zh_short[12] = {
+		"\x31\xe6\x9c\x88",     "\x32\xe6\x9c\x88",
+		"\x33\xe6\x9c\x88",     "\x34\xe6\x9c\x88",
+		"\x35\xe6\x9c\x88",     "\x36\xe6\x9c\x88",
+		"\x37\xe6\x9c\x88",     "\x38\xe6\x9c\x88",
+		"\x39\xe6\x9c\x88",     "\x31\x30\xe6\x9c\x88",
+		"\x31\x31\xe6\x9c\x88", "\x31\x32\xe6\x9c\x88"
+	};
+	static const char *const mon_zh_full[12] = {
+		"\xe4\xb8\x80\xe6\x9c\x88",
+		"\xe4\xba\x8c\xe6\x9c\x88",
+		"\xe4\xb8\x89\xe6\x9c\x88",
+		"\xe5\x9b\x9b\xe6\x9c\x88",
+		"\xe4\xba\x94\xe6\x9c\x88",
+		"\xe5\x85\xad\xe6\x9c\x88",
+		"\xe4\xb8\x83\xe6\x9c\x88",
+		"\xe5\x85\xab\xe6\x9c\x88",
+		"\xe4\xb9\x9d\xe6\x9c\x88",
+		"\xe5\x8d\x81\xe6\x9c\x88",
+		"\xe5\x8d\x81\xe4\xb8\x80\xe6\x9c\x88",
+		"\xe5\x8d\x81\xe4\xba\x8c\xe6\x9c\x88"
+	};
+
+	bool is_zh = !strcmp(lang, "zh");
+	int wday = (now->tm_wday >= 0 && now->tm_wday < 7) ? now->tm_wday : 0;
+	int mon = (now->tm_mon >= 0 && now->tm_mon < 12) ? now->tm_mon : 0;
+	int year = now->tm_year + 1900;
+	int mday = now->tm_mday;
+
+	out[0] = '\0';
+	size_t pos = 0;
+	char tmp[32];
+
+	for (size_t i = 0; fmt[i] != '\0' && pos < out_size - 1;) {
+		if (fmt[i] == '\'') {
+			++i;
+			if (fmt[i] == '\'') {
+				out[pos++] = '\'';
+				out[pos] = '\0';
+				++i;
+				continue;
+			}
+			while (fmt[i] != '\0' && pos < out_size - 1) {
+				if (fmt[i] == '\'') {
+					if (fmt[i + 1] == '\'') {
+						out[pos++] = '\'';
+						out[pos] = '\0';
+						i += 2;
+					} else {
+						++i;
+						break;
+					}
+				} else {
+					out[pos++] = fmt[i++];
+					out[pos] = '\0';
+				}
+			}
+			continue;
+		}
+		if (fmt[i] == 'y') {
+			size_t run = 0;
+			while (fmt[i + run] == 'y')
+				++run;
+			if (run >= 4)
+				snprintf(tmp, sizeof(tmp), "%04d", year);
+			else if (run == 2)
+				snprintf(tmp, sizeof(tmp), "%02d", year % 100);
+			else
+				snprintf(tmp, sizeof(tmp), "%d", year);
+			_flipclock_append_str(out, out_size, &pos, tmp);
+			i += run;
+		} else if (fmt[i] == 'M') {
+			size_t run = 0;
+			while (fmt[i + run] == 'M')
+				++run;
+			if (run >= 4) {
+				_flipclock_append_str(
+					out, out_size, &pos,
+					is_zh ? mon_zh_full[mon] :
+						mon_en_full[mon]);
+			} else if (run == 3) {
+				_flipclock_append_str(
+					out, out_size, &pos,
+					is_zh ? mon_zh_short[mon] :
+						mon_en_short[mon]);
+			} else if (run == 2) {
+				snprintf(tmp, sizeof(tmp), "%02d", mon + 1);
+				_flipclock_append_str(out, out_size, &pos, tmp);
+			} else {
+				snprintf(tmp, sizeof(tmp), "%d", mon + 1);
+				_flipclock_append_str(out, out_size, &pos, tmp);
+			}
+			i += run;
+		} else if (fmt[i] == 'd') {
+			size_t run = 0;
+			while (fmt[i + run] == 'd')
+				++run;
+			if (run >= 2)
+				snprintf(tmp, sizeof(tmp), "%02d", mday);
+			else
+				snprintf(tmp, sizeof(tmp), "%d", mday);
+			_flipclock_append_str(out, out_size, &pos, tmp);
+			i += run;
+		} else if (fmt[i] == 'E') {
+			size_t run = 0;
+			while (fmt[i + run] == 'E')
+				++run;
+			if (run >= 4)
+				_flipclock_append_str(
+					out, out_size, &pos,
+					is_zh ? wday_zh_full[wday] :
+						wday_en_full[wday]);
+			else
+				_flipclock_append_str(
+					out, out_size, &pos,
+					is_zh ? wday_zh_short[wday] :
+						wday_en_short[wday]);
+			i += run;
+		} else {
+			out[pos++] = fmt[i++];
+			out[pos] = '\0';
+		}
+	}
+}
+
+static void _flipclock_set_date(struct flipclock *app)
+{
+	RETURN_IF_FAIL(app != NULL);
+
+	char text[MAX_BUFFER_LENGTH];
+	_flipclock_format_date(text, sizeof(text), app->date_format,
+			       app->date_lang, &app->now);
+	for (int i = 0; i < app->clocks_length; ++i) {
+		if (app->clocks[i] == NULL)
+			continue;
+		flipclock_clock_set_date(app->clocks[i], text);
+	}
+}
+
+static void _flipclock_toggle_wave_preview(struct flipclock *app)
+{
+	RETURN_IF_FAIL(app != NULL);
+
+	Uint32 now_tick = SDL_GetTicks();
+	if (app->wave_active) {
+		app->wave_active = false;
+		app->wave_last_tick = now_tick;
+	} else {
+		app->wave_active = true;
+		app->wave_start_tick = now_tick;
 	}
 }
 
@@ -681,6 +982,16 @@ static void _flipclock_handle_keydown(struct flipclock *app, SDL_Event event)
 		// Must set second text, because created card has empty text.
 		_flipclock_set_second(app, false);
 		break;
+	case SDLK_d:
+		LOG_DEBUG("Key `d` pressed.\n");
+		_flipclock_set_show_date(app, !app->show_date);
+		if (app->show_date)
+			_flipclock_set_date(app);
+		break;
+	case SDLK_w:
+		LOG_DEBUG("Key `w` pressed.\n");
+		_flipclock_toggle_wave_preview(app);
+		break;
 	default:
 		break;
 	}
@@ -807,11 +1118,14 @@ void flipclock_run_mainloop(struct flipclock *app)
 	while (SDL_PollEvent(&event))
 		;
 	// First frame when app starts.
+	app->wave_last_tick = SDL_GetTicks();
 	_flipclock_set_ampm(app, app->ampm);
 	_flipclock_set_hour(app, false);
 	_flipclock_set_minute(app, false);
 	if (app->show_second)
 		_flipclock_set_second(app, false);
+	if (app->show_date)
+		_flipclock_set_date(app);
 	_flipclock_animate(app);
 	/**
 	 * Only redraw when something changed: an event arrived, a digit changed,
@@ -847,6 +1161,29 @@ void flipclock_run_mainloop(struct flipclock *app)
 		if (app->show_second && app->now.tm_sec != past.tm_sec) {
 			_flipclock_set_second(app, true);
 			dirty = true;
+		}
+		if (app->show_date && (app->now.tm_mday != past.tm_mday ||
+				       app->now.tm_mon != past.tm_mon ||
+				       app->now.tm_year != past.tm_year ||
+				       app->now.tm_wday != past.tm_wday)) {
+			_flipclock_set_date(app);
+			dirty = true;
+		}
+		Uint32 now_tick = SDL_GetTicks();
+		if (app->wave_active) {
+			if ((Uint64)(Uint32)(now_tick - app->wave_start_tick) >=
+			    (Uint64)app->wave_duration * 1000ULL) {
+				app->wave_active = false;
+				app->wave_last_tick = now_tick;
+				dirty = true;
+			}
+		} else if (app->show_wave && app->wave_interval > 0) {
+			if ((Uint64)(Uint32)(now_tick - app->wave_last_tick) >=
+			    (Uint64)app->wave_interval * 1000ULL) {
+				app->wave_active = true;
+				app->wave_start_tick = now_tick;
+				dirty = true;
+			}
 		}
 		bool animating = false;
 		for (int i = 0; i < app->clocks_length; ++i) {
@@ -916,8 +1253,12 @@ void flipclock_print_help(struct flipclock *app, char program_name[])
 	       "or 24-hour clock format.\n",
 	       OPT_START);
 	printf("\t%cf <font>\tLoad custom font path.\n", OPT_START);
+	printf("\t%cd <format>\tSet date format (e.g. yyyy-MM-dd EE).\n",
+	       OPT_START);
 	printf("Press Esc or q to exit.\n");
 	printf("Press s to toggle second.\n");
+	printf("Press d to toggle date.\n");
+	printf("Press w to preview anti-burn-in wave.\n");
 	printf("Press f to toggle fullscreen.\n");
 	printf("Press t to toggle 12/24-hour clock format.\n");
 	printf("Using configuration file %s.\n", app->conf_path);
