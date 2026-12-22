@@ -226,19 +226,25 @@ static void _flipclock_clock_draw_wave(struct flipclock_clock *clock)
 		return;
 	}
 
+	double time_sec = (double)elapsed_ms / 1000.0;
 	double fade = _wave_smoothstep(0.0, 0.14, p) *
 		      _wave_smoothstep(1.0, 0.86, p);
-	double cx_norm = -0.20 + 1.40 * p;
-	double t = p * 1.8;
+	double p_glide = 0.35 * p + 0.65 * _wave_smoothstep(0.0, 1.0, p);
+	double cx_norm = -0.22 + 1.44 * p_glide;
+	double breath = 1.0 + 0.22 * sin(time_sec * 1.35);
 
 	for (int yi = 0; yi < WAVE_TEX_H; ++yi) {
 		double yn = (double)yi / (WAVE_TEX_H - 1.0);
 		double e1 = cx_norm +
-			    0.095 * sin(PI * (yn * 1.08) + 1.25 + t * 0.25) +
-			    0.015 * sin(2.0 * PI * yn - t * 0.45);
+			    (0.095 * breath) *
+				    sin(PI * yn * 1.35 - time_sec * 1.55 + 0.8) +
+			    0.028 * sin(2.0 * PI * yn * 1.25 + time_sec * 2.15);
 		double e2 = cx_norm -
-			    0.070 * sin(PI * (yn * 1.02) + 0.65 + t * 0.20) +
-			    0.020 * cos(PI * yn * 1.5 + t * 0.35);
+			    0.075 * sin(PI * yn * 1.15 + time_sec * 1.15 + 0.3) +
+			    0.026 * cos(PI * yn * 1.9 - time_sec * 1.85);
+		double e3 = cx_norm - 0.045 +
+			    0.068 * sin(PI * yn * 1.65 - time_sec * 2.05 + 2.1) +
+			    0.018 * sin(3.0 * PI * yn + time_sec * 2.5);
 
 		double left = e1 < e2 ? e1 : e2;
 		double right = e1 > e2 ? e1 : e2;
@@ -246,10 +252,12 @@ static void _flipclock_clock_draw_wave(struct flipclock_clock *clock)
 		if (span < 0.012)
 			span = 0.012;
 
-		double v_mod = 0.65 + 0.35 * sin(PI * (0.12 + 0.78 * yn));
-		double pinch = 0.085 / (span + 0.045);
-		if (pinch > 1.55)
-			pinch = 1.55;
+		double pinch = 0.090 / (span + 0.042);
+		if (pinch > 1.65)
+			pinch = 1.65;
+		double shimmer = 0.68 + 0.32 * sin(PI * yn * 1.7 - time_sec * 2.3);
+		double v_mod = (0.68 + 0.32 * sin(PI * (0.10 + 0.80 * yn))) *
+			       shimmer;
 		double mid = 0.5 * (e1 + e2);
 		double row_scale = v_mod * fade;
 
@@ -258,11 +266,11 @@ static void _flipclock_clock_draw_wave(struct flipclock_clock *clock)
 			double xn = (double)xi / (WAVE_TEX_W - 1.0);
 			double val = 0.0;
 
-			if (xn > left - 0.016 && xn < right + 0.016) {
+			if (xn > left - 0.018 && xn < right + 0.018) {
 				double in_mask =
-					_wave_smoothstep(left - 0.016,
+					_wave_smoothstep(left - 0.018,
 							 left + 0.010, xn) *
-					_wave_smoothstep(right + 0.016,
+					_wave_smoothstep(right + 0.018,
 							 right - 0.010, xn);
 				if (in_mask > 0.001) {
 					double u = (e1 >= e2) ?
@@ -272,22 +280,26 @@ static void _flipclock_clock_draw_wave(struct flipclock_clock *clock)
 						u = 0.0;
 					else if (u > 1.0)
 						u = 1.0;
-					val += in_mask * (0.20 + 0.80 * u * u) *
-					       0.105 * pinch;
+					val += in_mask * (0.18 + 0.82 * u * u) *
+					       0.115 * pinch;
 				}
 			}
 
 			double d1 = fabs(xn - e1);
 			if (d1 < 0.09)
-				val += _wave_gauss(d1, 0.016) * 0.095;
+				val += _wave_gauss(d1, 0.015) * 0.115;
 
 			double d2 = fabs(xn - e2);
 			if (d2 < 0.10)
-				val += _wave_gauss(d2, 0.022) * 0.055;
+				val += _wave_gauss(d2, 0.020) * 0.068;
+
+			double d3 = fabs(xn - e3);
+			if (d3 < 0.08)
+				val += _wave_gauss(d3, 0.017) * 0.052;
 
 			double dm = fabs(xn - mid);
 			if (dm < 0.24)
-				val += _wave_gauss(dm, 0.070) * 0.035;
+				val += _wave_gauss(dm, 0.068) * 0.036;
 
 			val *= row_scale;
 			if (val > 1.0)
