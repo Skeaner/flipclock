@@ -80,25 +80,58 @@ static void _flipclock_clock_render_date(struct flipclock_clock *clock)
 		return;
 	}
 	SDL_SetTextureBlendMode(clock->date_texture, SDL_BLENDMODE_BLEND);
+	int surf_h = surface->h;
+	int ink_top = surf_h;
+	int ink_bottom = -1;
+	if (surface->format != NULL && surface->format->BytesPerPixel == 4) {
+		if (SDL_MUSTLOCK(surface))
+			SDL_LockSurface(surface);
+		Uint32 amask = surface->format->Amask;
+		int ashift = surface->format->Ashift;
+		for (int y = 0; y < surf_h; ++y) {
+			const Uint32 *row =
+				(const Uint32 *)((const Uint8 *)surface->pixels +
+						 y * surface->pitch);
+			for (int x = 0; x < surface->w; ++x) {
+				Uint8 a = (Uint8)((row[x] & amask) >> ashift);
+				if (a > 16) {
+					if (y < ink_top)
+						ink_top = y;
+					if (y > ink_bottom)
+						ink_bottom = y;
+					break;
+				}
+			}
+		}
+		if (SDL_MUSTLOCK(surface))
+			SDL_UnlockSurface(surface);
+	}
 	int dst_w = surface->w;
-	int dst_h = surface->h;
+	int dst_h = surf_h;
 	SDL_FreeSurface(surface);
 
+	double scale = 1.0;
 	int max_w = (int)(clock->w * 0.9);
 	if (max_w > 0 && dst_w > max_w) {
-		double ratio = (double)max_w / dst_w;
-		dst_w = (int)(dst_w * ratio);
-		dst_h = (int)(dst_h * ratio);
+		scale = (double)max_w / dst_w;
+		dst_w = (int)(dst_w * scale);
+		dst_h = (int)(dst_h * scale);
 	}
 	if (dst_w < 1)
 		dst_w = 1;
 	if (dst_h < 1)
 		dst_h = 1;
+	int y_offset = 0;
+	if (ink_bottom >= ink_top) {
+		int ink_center = (ink_top + ink_bottom) / 2;
+		y_offset = (int)(((surf_h / 2) - ink_center) * scale);
+	}
 	clock->date_rect.x = (clock->w - dst_w) / 2;
 	clock->date_rect.y = clock->date_area_y +
-			     (clock->date_area_h - dst_h) / 2;
-	if (clock->date_rect.y < 0)
-		clock->date_rect.y = 0;
+			     (clock->date_area_h - dst_h) / 2 + y_offset;
+	int min_y = (ink_bottom >= ink_top) ? -(int)(ink_top * scale) : 0;
+	if (clock->date_rect.y < min_y)
+		clock->date_rect.y = min_y;
 	clock->date_rect.w = dst_w;
 	clock->date_rect.h = dst_h;
 }

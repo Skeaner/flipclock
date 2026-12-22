@@ -30,9 +30,11 @@ struct flipclock_card *flipclock_card_create(struct flipclock *app,
 	card->start_tick = 0;
 	card->text[0] = '\0';
 	card->font = NULL;
+	card->font_y_offset = 0;
 	card->has_sub_text = false;
 	card->sub_text[0] = '\0';
 	card->sub_font = NULL;
+	card->sub_font_y_offset = 0;
 	card->divider_height = 0;
 	card->rect.w = 0;
 	card->rect.h = 0;
@@ -78,6 +80,54 @@ static void _flipclock_card_destroy_textures(struct flipclock_card *card)
 	}
 }
 
+/**
+ * Measure the vertical offset needed to center the visible ink of a reference
+ * glyph inside a target rect. Different fonts (especially CJK fonts) have
+ * asymmetric ascent/descent padding in TTF_RenderGlyph_Blended surfaces.
+ */
+static int _measure_glyph_y_offset(TTF_Font *font, Uint16 ch)
+{
+	RETURN_VAL_IF_FAIL(font != NULL, 0);
+
+	SDL_Color white = { 0xff, 0xff, 0xff, 0xff };
+	SDL_Surface *surf = TTF_RenderGlyph_Blended(font, ch, white);
+	if (surf == NULL)
+		return 0;
+	if (surf->format == NULL || surf->format->BytesPerPixel != 4) {
+		SDL_FreeSurface(surf);
+		return 0;
+	}
+	int top = surf->h;
+	int bottom = -1;
+	if (SDL_MUSTLOCK(surf))
+		SDL_LockSurface(surf);
+	Uint32 amask = surf->format->Amask;
+	int ashift = surf->format->Ashift;
+	for (int y = 0; y < surf->h; ++y) {
+		const Uint32 *row =
+			(const Uint32 *)((const Uint8 *)surf->pixels +
+					 y * surf->pitch);
+		for (int x = 0; x < surf->w; ++x) {
+			Uint8 a = (Uint8)((row[x] & amask) >> ashift);
+			if (a > 16) {
+				if (y < top)
+					top = y;
+				if (y > bottom)
+					bottom = y;
+				break;
+			}
+		}
+	}
+	if (SDL_MUSTLOCK(surf))
+		SDL_UnlockSurface(surf);
+	int surf_h = surf->h;
+	SDL_FreeSurface(surf);
+	if (bottom < top)
+		return 0;
+	int ink_center = (top + bottom) / 2;
+	return (surf_h / 2) - ink_center;
+}
+
 // TODO: Only open sub font if sub text used.
 static void _flipclock_card_open_fonts(struct flipclock_card *card)
 {
@@ -93,6 +143,8 @@ static void _flipclock_card_open_fonts(struct flipclock_card *card)
 		LOG_ERROR("%s\n", TTF_GetError());
 		exit(EXIT_FAILURE);
 	}
+	card->font_y_offset = _measure_glyph_y_offset(card->font, '0');
+	card->sub_font_y_offset = _measure_glyph_y_offset(card->sub_font, 'A');
 }
 
 static void _flipclock_card_close_fonts(struct flipclock_card *card)
@@ -190,8 +242,8 @@ static void _flipclock_card_draw_rounded_box(struct flipclock_card *card)
 
 // A special text drawing function, will draw all chars as mono.
 static void _draw_text(SDL_Renderer *renderer, SDL_Texture *target_texture,
-		       SDL_Rect target_rect, TTF_Font *font, SDL_Color color,
-		       const char text[])
+		       SDL_Rect target_rect, TTF_Font *font, int y_offset,
+		       SDL_Color color, const char text[])
 {
 	RETURN_IF_FAIL(renderer != NULL);
 	RETURN_IF_FAIL(target_texture != NULL);
@@ -225,8 +277,8 @@ static void _draw_text(SDL_Renderer *renderer, SDL_Texture *target_texture,
 		SDL_Rect text_rect;
 		text_rect.x = target_rect.x + target_rect.w / len * i +
 			      (target_rect.w / len - text_surface->w) / 2;
-		text_rect.y =
-			target_rect.y + (target_rect.h - text_surface->h) / 2;
+		text_rect.y = target_rect.y +
+			      (target_rect.h - text_surface->h) / 2 + y_offset;
 		text_rect.w = text_surface->w;
 		text_rect.h = text_surface->h;
 		SDL_FreeSurface(text_surface);
@@ -244,10 +296,11 @@ static void _flipclock_card_draw_text(struct flipclock_card *card)
 	// Card-local position.
 	const SDL_Rect box_rect = { 0, 0, card->rect.w, card->rect.h };
 	_draw_text(card->renderer, card->current, box_rect, card->font,
-		   app->text_color, card->text);
+		   card->font_y_offset, app->text_color, card->text);
 	if (card->has_sub_text) {
 		_draw_text(card->renderer, card->current, card->sub_rect,
-			   card->sub_font, app->text_color, card->sub_text);
+			   card->sub_font, card->sub_font_y_offset,
+			   app->text_color, card->sub_text);
 	}
 }
 

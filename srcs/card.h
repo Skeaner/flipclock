@@ -19,10 +19,12 @@ struct flipclock_card {
 	SDL_Rect rect;
 	char text[MAX_TEXT_LENGTH];
 	TTF_Font *font;
+	int font_y_offset;
 	bool has_sub_text;
 	SDL_Rect sub_rect;
 	char sub_text[MAX_TEXT_LENGTH];
 	TTF_Font *sub_font;
+	int sub_font_y_offset;
 	int divider_height;
 	int radius;
 };
