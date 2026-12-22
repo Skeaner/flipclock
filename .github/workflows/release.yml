@@ -53,6 +53,9 @@ jobs:
     name: Build Windows (${{ matrix.arch }})
     needs: validate
     runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: 'utf-8'
     strategy:
       fail-fast: false
       matrix:

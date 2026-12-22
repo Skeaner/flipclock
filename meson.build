@@ -167,7 +167,7 @@ elif host_machine.system() == 'windows'
     install_dir: meson.project_name()
   )
   install_data(
-    'dists' / '请先读我.txt',
+    'dists' / 'README.txt',
     install_dir: meson.project_name()
   )
 endif
