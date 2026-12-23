@@ -9,17 +9,39 @@
 - **防烧屏丝带光波**：完整移植桌面端 `320×180` 叠加混合（`ADD`）单色扭曲光波，支持自定义触发间隔与持续时长。
 - **遥控器友好设置页**：打开 App 即可用电视遥控器方向键调整 12/24 小时制、显示秒数、顶部日期语言与格式、4 套暗色/护眼/复古配色主题、缩放比例与光波参数，右侧实时联动预览。
 
-## 使用 Android Studio 打包 APK
+## 获取 APK
+
+### 方式一：直接下载 GitHub Releases 签名包（推荐）
+
+前往仓库 [Releases 页面](https://github.com/Skeaner/flipclock/releases) 下载 `flipclock-vX.Y.Z-android-tv.apk` 即可直接安装。
+
+### 方式二：使用 Android Studio 或命令行本地打包
 
 1. 使用 **Android Studio** 直接打开本目录：`android-tv/`。
-2. 等待 Gradle 同步完成（工程已配置 `Gradle 9.1.0` + `AGP 9.0.1` + `compileSdk 35`）。
-3. 打包安装版 APK：
-   - **测试包**：菜单栏选择 `Build -> Build App Bundle(s) / APK(s) -> Build APK(s)`，输出位于 `app/build/outputs/apk/debug/app-debug.apk`。
-   - **正式签名包**：菜单栏选择 `Build -> Generate App Bundles or APKs -> Generate APKs`（已启用代码混淆与资源压缩）。
-4. 或在终端执行：
-   ```powershell
-   .\gradlew.bat assembleDebug
+2. 在 `android-tv/local.properties` 中配置签名密码（不会提交到 Git）：
+   ```properties
+   sign.Password=你的签名密码
    ```
+3. 等待 Gradle 同步完成（工程已配置 `Gradle 9.1.0` + `AGP 9.0.1` + `compileSdk 35`）。
+4. 打包安装版 APK：
+   - **正式签名包**：菜单栏选择 `Build -> Generate App Bundles or APKs -> Generate APKs`（已启用代码混淆与资源压缩），输出位于 `app/build/outputs/apk/release/app-release.apk`。
+   - 或在终端执行：
+     ```powershell
+     .\gradlew.bat assembleRelease
+     ```
+
+## GitHub Actions 自动签名发布配置
+
+根目录的 [`.github/workflows/release.yml`](../.github/workflows/release.yml) 会在发版时自动同步编译并发布 `flipclock-vX.Y.Z-android-tv.apk`：
+
+1. 在 GitHub 仓库进入 **Settings -> Secrets and variables -> Actions**，新增：
+   - `ANDROID_SIGN_PASSWORD`（必填）：`sign.jks` 的 keystore / key 密码。构建时会临时生成 `android-tv/local.properties` 供 Gradle 读取，完成后自动删除。
+   - `ANDROID_KEYSTORE_BASE64`（可选，推荐用于公开仓库）：将 `sign.jks` 转为 Base64 存入 Secret（PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("sign.jks"))`）。若配置了该 Secret，可将 `sign.jks` 从 Git 仓库移除并在 `.gitignore` 中忽略；未配置时则默认使用仓库内的 `android-tv/sign.jks`。
+2. 触发 **Release** 工作流并输入版本号（例如 `2.11.0`）后，CI 会自动：
+   - 将 `versionName` 写入输入的版本号；
+   - 按已有 `v*` Release Tag 数量自动递增 `versionCode`（`基础 versionCode + 已有 Tag 数 + 1`）；
+   - 运行单元测试、编译正式签名 APK 并使用 `apksigner` 校验签名；
+   - 将 `flipclock-v<版本号>-android-tv.apk` 与 Windows / Linux 发布包一并上传至 GitHub Release。
 
 ## 小米电视安装与启用第三方屏保步骤
 
@@ -33,9 +55,9 @@
 ### 2. 连接电视并安装 APK
 ```bash
 adb connect 192.168.1.100:5555
-adb install app/build/outputs/apk/debug/app-debug.apk
+adb install flipclock-vX.Y.Z-android-tv.apk
 ```
-*(首次连接请在电视屏幕弹窗上用遥控器选择“一律允许”)*
+*(若为本地编译的 Release 包，路径为 `app/build/outputs/apk/release/app-release.apk`；首次连接请在电视屏幕弹窗上用遥控器选择“一律允许”)*
 
 ### 3. 设置 FlipClock 为系统屏保
 ```bash

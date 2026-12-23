@@ -13,6 +13,7 @@ A flip clock screensaver powered by SDL2, forked from [AlynxZhou/flipclock](http
 - **Built-in Open-Source Chinese Heiti Font**: Bundles **Noto Sans SC Bold** (SIL OFL 1.1), supporting crisp bold clock digits alongside English and Simplified Chinese date formats out of the box.
 - **Anti-Burn-In Light Wave**: Periodically sweeps a subtle, monochrome twisted silk light ribbon across the screen (including over the clock cards) to exercise pixels and help reduce OLED/LCD burn-in, with configurable interval and duration.
 - **Self-Contained Windows Builds**: Statically linked 64-bit (`x64`) and 32-bit (`x86`) Windows screensaver packages with zero external DLL or VC++ runtime dependencies.
+- **Android TV / Xiaomi TV Screensaver**: Native Kotlin `DreamService` APK under [`android-tv/`](android-tv/README.md) with 1:1 flip animation, anti-burn-in light wave, and D-Pad remote settings UI.
 
 ## Installation
 
@@ -29,6 +30,10 @@ Download `flipclock-vX.Y.Z-linux-x86_64.tar.gz` from the [Releases page](https:/
 ```bash
 ./usr/bin/flipclock -f ./usr/share/fonts/flipclock.ttf
 ```
+
+### Android TV / Xiaomi TV
+
+Download `flipclock-vX.Y.Z-android-tv.apk` from the [Releases page](https://github.com/Skeaner/flipclock/releases) and follow the installation & Xiaomi TV ADB activation guide in [`android-tv/README.md`](android-tv/README.md).
 
 ## Keyboard Shortcuts
 
@@ -135,9 +140,12 @@ If running on Wayland, you can set `SDL_VIDEODRIVER=wayland`.
 
 This repository includes [`.github/workflows/release.yml`](.github/workflows/release.yml) for one-click versioned releases:
 
-1. Go to the **Actions** tab on GitHub and select **Release**.
-2. Click **Run workflow**, enter the version number (e.g. `2.11.0` or `v2.11.0`), and optionally check **Mark as prerelease**.
-3. The workflow validates the version, builds **Windows x64**, **Windows x86**, and **Linux x86_64** in parallel, verifies the Windows binaries are statically linked, tags the commit as `v<version>`, and publishes a GitHub Release with all three packages attached.
+1. Configure repository secrets under **Settings -> Secrets and variables -> Actions**:
+   - `ANDROID_SIGN_PASSWORD` *(required)*: Signing password written to a temporary `android-tv/local.properties` (`sign.Password`) during CI.
+   - `ANDROID_KEYSTORE_BASE64` *(optional)*: Base64-encoded `sign.jks` keystore; if omitted, the workflow falls back to `android-tv/sign.jks` in the repository.
+2. Go to the **Actions** tab on GitHub and select **Release**.
+3. Click **Run workflow**, enter the version number (e.g. `2.11.0` or `v2.11.0`), and optionally check **Mark as prerelease**.
+4. The workflow validates the version, sets the Android `versionName` to the release version, auto-increments `versionCode` based on existing release tags, builds **Windows x64**, **Windows x86**, **Linux x86_64**, and **Android TV APK** in parallel, verifies the Windows static linkage and APK signature, tags the commit as `v<version>`, and publishes a GitHub Release with all four packages and `SHA256SUMS.txt` attached.
 
 ## Credits & License
 

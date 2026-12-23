@@ -23,6 +23,7 @@ jobs:
     outputs:
       version: ${{ steps.parse.outputs.version }}
       tag: ${{ steps.parse.outputs.tag }}
+      android_version_code: ${{ steps.parse.outputs.android_version_code }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,9 +46,19 @@ jobs:
             echo "::error::Tag '${TAG}' already exists on remote."
             exit 1
           fi
+          TAG_COUNT="$(git ls-remote --tags origin 'refs/tags/v*' | awk '!/\^\{\}$/ {c++} END {print c+0}')"
+          BASE_VERSION_CODE="$(python3 - <<'EOF'
+          import re
+          s = open('android-tv/app/build.gradle.kts', encoding='utf-8').read()
+          m = re.search(r'\bversionCode\s*=\s*(\d+)', s)
+          print(int(m.group(1)) if m else 1)
+          EOF
+          )"
+          ANDROID_VERSION_CODE=$((BASE_VERSION_CODE + TAG_COUNT + 1))
           echo "version=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Validated release version: ${CLEAN_VERSION} (tag: ${TAG})"
+          echo "android_version_code=${ANDROID_VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Validated release version: ${CLEAN_VERSION} (tag: ${TAG}, android versionCode: ${ANDROID_VERSION_CODE})"
 
   build-windows:
     name: Build Windows (${{ matrix.arch }})
@@ -236,9 +247,117 @@ jobs:
           name: flipclock-linux-x86_64
           path: dist/flipclock-${{ needs.validate.outputs.tag }}-linux-x86_64.tar.gz
 
+  build-android:
+    name: Build Android TV (APK)
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare signing keystore and temporary local.properties
+        env:
+          ANDROID_SIGN_PASSWORD: ${{ secrets.ANDROID_SIGN_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_SIGN_PASSWORD" ]; then
+            echo "::error::Missing repository secret 'ANDROID_SIGN_PASSWORD'. Add it under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android-tv/sign.jks
+            echo "Decoded android-tv/sign.jks from ANDROID_KEYSTORE_BASE64 secret."
+          elif [ ! -f android-tv/sign.jks ]; then
+            echo "::error::Missing signing keystore. Either configure repository secret 'ANDROID_KEYSTORE_BASE64' or commit android-tv/sign.jks."
+            exit 1
+          fi
+          python3 - <<'EOF'
+          import os
+          pwd = os.environ['ANDROID_SIGN_PASSWORD']
+          # Escape special characters for Java .properties format
+          escaped = (
+              pwd.replace('\\', '\\\\')
+                 .replace('\n', '\\n')
+                 .replace('\r', '\\r')
+                 .replace('=', '\\=')
+                 .replace(':', '\\:')
+          )
+          with open('android-tv/local.properties', 'w', encoding='utf-8') as f:
+              f.write(f'sign.Password={escaped}\n')
+          EOF
+
+      - name: Patch Android versionName and versionCode
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          ANDROID_VERSION_CODE: ${{ needs.validate.outputs.android_version_code }}
+        run: |
+          python3 - <<'EOF'
+          import os, re
+          p = 'android-tv/app/build.gradle.kts'
+          s = open(p, encoding='utf-8').read()
+          s, n_code = re.subn(
+              r'(\bversionCode\s*=\s*)\d+',
+              lambda m: m.group(1) + os.environ['ANDROID_VERSION_CODE'],
+              s,
+              count=1,
+          )
+          assert n_code == 1, 'Failed to patch versionCode in android-tv/app/build.gradle.kts'
+          s, n_name = re.subn(
+              r'(\bversionName\s*=\s*")[^"]+(")',
+              lambda m: m.group(1) + os.environ['RELEASE_VERSION'] + m.group(2),
+              s,
+              count=1,
+          )
+          assert n_name == 1, 'Failed to patch versionName in android-tv/app/build.gradle.kts'
+          open(p, 'w', encoding='utf-8').write(s)
+          print(f"Patched Android versionName={os.environ['RELEASE_VERSION']}, versionCode={os.environ['ANDROID_VERSION_CODE']}")
+          EOF
+
+      - name: Run unit tests and assemble signed Release APK
+        working-directory: android-tv
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease
+
+      - name: Verify APK signature and package release file
+        run: |
+          APK_SRC="android-tv/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "::error::Release APK not found at $APK_SRC"
+            exit 1
+          fi
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK_SRC"
+          fi
+          mkdir -p dist
+          APK_NAME="flipclock-${{ needs.validate.outputs.tag }}-android-tv.apk"
+          cp "$APK_SRC" "dist/${APK_NAME}"
+          ls -lh "dist/${APK_NAME}"
+
+      - name: Clean up temporary signing files
+        if: always()
+        run: |
+          rm -f android-tv/local.properties
+
+      - name: Upload Android TV artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flipclock-android-tv
+          path: dist/flipclock-${{ needs.validate.outputs.tag }}-android-tv.apk
+
   release:
     name: Tag & Publish GitHub Release
-    needs: [validate, build-windows, build-linux]
+    needs: [validate, build-windows, build-linux, build-android]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

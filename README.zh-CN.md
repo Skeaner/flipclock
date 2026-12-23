@@ -13,6 +13,7 @@
 - **内置开源免费中文黑体**：默认字体已替换为 **Noto Sans SC Bold（思源黑体 Bold，SIL OFL 1.1 开源协议）**，原生支持中文汉字与醒目粗体翻页数字，无需额外找字体即可直接显示中文日期与星期。
 - **定期防烧屏丝绸光波**：每隔设定时间自动触发一条柔和的单色半透明丝绸光带，从左向右平缓掠过整个屏幕与翻页卡片表面并自然淡出，帮助刷新 OLED/LCD 像素、降低长期静止导致的烧屏风险；支持自定义触发间隔与持续时长。
 - **独立静态 Windows 发布包**：同时提供 64 位（`x64`）与 32 位（`x86`）静态链接版本，无需额外 DLL 文件，也无需预先安装 VC++ 运行库，解压即用。
+- **Android TV / 小米电视原生屏保**：[`android-tv/`](android-tv/README.md) 目录提供基于 Kotlin + `DreamService` 的电视端原生 APK，1:1 还原翻页动画与防烧屏光波，并内置遥控器友好设置页。
 
 ## 安装与使用
 
@@ -31,6 +32,10 @@
 ```bash
 ./usr/bin/flipclock -f ./usr/share/fonts/flipclock.ttf
 ```
+
+### Android TV / 小米电视
+
+前往 [Releases 页面](https://github.com/Skeaner/flipclock/releases) 下载 `flipclock-vX.Y.Z-android-tv.apk`，安装及小米电视 ADB 启用第三方屏保的完整步骤请查看 [`android-tv/README.md`](android-tv/README.md)。
 
 ## 快捷键说明
 
@@ -138,9 +143,12 @@ Wayland 桌面环境下可设置环境变量 `SDL_VIDEODRIVER=wayland`。
 
 仓库内置了 [`.github/workflows/release.yml`](.github/workflows/release.yml) 自动化发布工作流：
 
-1. 在 GitHub 仓库顶部进入 **Actions** 页面，左侧选择 **Release**。
-2. 点击 **Run workflow**，输入版本号（例如 `2.11.0` 或 `v2.11.0`），可按需勾选是否为预发布（Prerelease）。
-3. 工作流会自动校验版本号并并行构建 **Windows 64 位**、**Windows 32 位** 和 **Linux x86_64** 三个发布包，确认全部构建通过并校验静态链接无误后，自动在当前提交上打 `v<版本号>` 标签并发布 GitHub Release。
+1. 先在仓库 **Settings -> Secrets and variables -> Actions** 中配置 Android 签名密钥：
+   - `ANDROID_SIGN_PASSWORD` *（必填）*：签名密码，CI 构建时会自动写入临时的 `android-tv/local.properties`（`sign.Password`），构建后立即清理。
+   - `ANDROID_KEYSTORE_BASE64` *（可选）*：`sign.jks` 的 Base64 编码内容；若未配置，工作流会回退使用仓库内的 `android-tv/sign.jks`。
+2. 在 GitHub 仓库顶部进入 **Actions** 页面，左侧选择 **Release**。
+3. 点击 **Run workflow**，输入版本号（例如 `2.11.0` 或 `v2.11.0`），可按需勾选是否为预发布（Prerelease）。
+4. 工作流会自动校验版本号，将输入的版本号同步写入 Android 的 `versionName`，并基于已有 Release Tag 数量自动递增 `versionCode`；随后并行构建 **Windows 64 位**、**Windows 32 位**、**Linux x86_64** 与 **Android TV 签名 APK** 四个发布包，通过静态链接校验与 APK 签名校验后，自动在当前提交上打 `v<版本号>` 标签并发布 GitHub Release（附带 `SHA256SUMS.txt`）。
 
 ## 致谢与开源协议
 
