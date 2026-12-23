@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FlipClock 翻页时钟</string>
+    <string name="dream_label">FlipClock 翻页时钟</string>
+    <string name="settings_title">FlipClock 电视屏保设置</string>
+    <string name="settings_nav_hint">上下键选择 · 左右/确认键切换</string>
+
+    <string name="opt_preview_fullscreen">全屏实时预览</string>
+    <string name="opt_preview_wave">测试防烧屏光波（右侧预览）</string>
+    <string name="opt_ampm">时间制式</string>
+    <string name="opt_show_second">显示秒数卡片</string>
+    <string name="opt_show_date">显示顶部日期</string>
+    <string name="opt_date_lang">日期语言</string>
+    <string name="opt_date_format">日期格式</string>
+    <string name="opt_theme">配色主题</string>
+    <string name="opt_card_scale">卡片缩放</string>
+    <string name="opt_text_scale">数字缩放</string>
+    <string name="opt_date_scale">日期缩放</string>
+    <string name="opt_wave_interval">防烧屏光波间隔</string>
+    <string name="opt_wave_duration">防烧屏光波时长</string>
+    <string name="opt_reset_defaults">恢复默认设置</string>
+
+    <string name="badge_enter">进入 &gt;</string>
+    <string name="badge_test">播放 &gt;</string>
+    <string name="badge_reset">重置</string>
+    <string name="val_on">开启</string>
+    <string name="val_off">关闭</string>
+    <string name="val_12h">12 小时制 (AM/PM)</string>
+    <string name="val_24h">24 小时制</string>
+    <string name="val_lang_zh">中文</string>
+    <string name="val_lang_en">English</string>
+    <string name="val_minutes">每 %d 分钟</string>
+    <string name="val_seconds">%d 秒</string>
+    <string name="toast_reset_done">已恢复默认设置</string>
+
+    <string name="preview_remote_hint">确认键：预览光波 · 左右键：秒数 · 上下键：12/24小时制 · 返回键：退出</string>
+    <string name="adb_guide_title">小米电视 ADB 启用命令</string>
+    <string name="adb_guide_body">adb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %1$s\n\n# 立即触发屏保测试：\nadb shell am start -n com.android.systemui/.Somnambulator</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FlipClockTV" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorPrimary">#FF202020</item>
+        <item name="android:colorPrimaryDark">#FF000000</item>
+        <item name="android:colorAccent">#FFD0D0D0</item>
+    </style>
+
+    <style name="Theme.FlipClockTV.Fullscreen" parent="Theme.FlipClockTV">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+
+    <style name="SettingRow">
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:focusable">true</item>
+        <item name="android:focusableInTouchMode">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:background">@drawable/item_bg_selector</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingTop">13dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:paddingBottom">13dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+    </style>
+
+    <style name="SettingRowTitle">
+        <item name="android:textColor">#FFEAEAEA</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="SettingRowValue">
+        <item name="android:textColor">#FFB8B8B8</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:gravity">end</item>
+    </style>
+</resources>

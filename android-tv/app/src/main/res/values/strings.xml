@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FlipClock</string>
+    <string name="dream_label">FlipClock</string>
+    <string name="settings_title">FlipClock TV Screensaver</string>
+    <string name="settings_nav_hint">Up/Down: Select · Left/Right/OK: Change</string>
+
+    <string name="opt_preview_fullscreen">Fullscreen Preview</string>
+    <string name="opt_preview_wave">Test Anti-Burn-In Light Wave</string>
+    <string name="opt_ampm">Time Format</string>
+    <string name="opt_show_second">Show Seconds Card</string>
+    <string name="opt_show_date">Show Top Date</string>
+    <string name="opt_date_lang">Date Language</string>
+    <string name="opt_date_format">Date Format</string>
+    <string name="opt_theme">Color Theme</string>
+    <string name="opt_card_scale">Card Scale</string>
+    <string name="opt_text_scale">Digit Scale</string>
+    <string name="opt_date_scale">Date Scale</string>
+    <string name="opt_wave_interval">Light Wave Interval</string>
+    <string name="opt_wave_duration">Light Wave Duration</string>
+    <string name="opt_reset_defaults">Reset to Defaults</string>
+
+    <string name="badge_enter">Open &gt;</string>
+    <string name="badge_test">Play &gt;</string>
+    <string name="badge_reset">Reset</string>
+    <string name="val_on">On</string>
+    <string name="val_off">Off</string>
+    <string name="val_12h">12-Hour (AM/PM)</string>
+    <string name="val_24h">24-Hour</string>
+    <string name="val_lang_zh">Chinese (中文)</string>
+    <string name="val_lang_en">English</string>
+    <string name="val_minutes">Every %d min</string>
+    <string name="val_seconds">%d sec</string>
+    <string name="toast_reset_done">Defaults restored</string>
+
+    <string name="preview_remote_hint">OK: Toggle Light Wave · Left/Right: Seconds · Up/Down: 12/24h · Back: Exit</string>
+    <string name="adb_guide_title">Xiaomi TV ADB Activation</string>
+    <string name="adb_guide_body">adb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %1$s\n\n# Test immediately:\nadb shell am start -n com.android.systemui/.Somnambulator</string>
+</resources>

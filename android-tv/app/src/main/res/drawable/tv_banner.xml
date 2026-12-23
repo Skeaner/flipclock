@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Pure black background -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Left flip card (12) -->
+    <path
+        android:fillColor="#FF202020"
+        android:pathData="M56,42h92c6.63,0 12,5.37 12,12v72c0,6.63 -5.37,12 -12,12h-92c-6.63,0 -12,-5.37 -12,-12v-72c0,-6.63 5.37,-12 12,-12z" />
+    <!-- Right flip card (00) -->
+    <path
+        android:fillColor="#FF202020"
+        android:pathData="M180,42h92c6.63,0 12,5.37 12,12v72c0,6.63 -5.37,12 -12,12h-92c-6.63,0 -12,-5.37 -12,-12v-72c0,-6.63 5.37,-12 12,-12z" />
+    <!-- Left card digits: 1 and 2 -->
+    <path
+        android:fillColor="#FFD0D0D0"
+        android:pathData="M74,62h11v56h-11zM68,69l6,-7h11v8h-17z" />
+    <path
+        android:fillColor="#FFD0D0D0"
+        android:pathData="M104,62h32v33h-22v13h22v10h-32v-33h22v-13h-22z" />
+    <!-- Right card digits: 0 and 0 -->
+    <path
+        android:fillColor="#FFD0D0D0"
+        android:pathData="M188,62h30v56h-30zM199,72v36h8v-36z" />
+    <path
+        android:fillColor="#FFD0D0D0"
+        android:pathData="M234,62h30v56h-30zM245,72v36h8v-36z" />
+    <!-- Center flip split divider across both cards -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M44,88.5h116v3h-116z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M168,88.5h116v3h-116z" />
+</vector>
