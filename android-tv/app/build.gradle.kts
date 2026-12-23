@@ -19,8 +19,8 @@ android {
         applicationId = "io.github.skeaner.flipclock.tv"
         minSdk = 21
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.3"
+        versionCode = 2
+        versionName = "1.0.4"
     }
 
     signingConfigs {
