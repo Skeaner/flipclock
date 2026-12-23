@@ -38,10 +38,9 @@
    - `ANDROID_SIGN_PASSWORD`（必填）：`sign.jks` 的 keystore / key 密码。构建时会临时生成 `android-tv/local.properties` 供 Gradle 读取，完成后自动删除。
    - `ANDROID_KEYSTORE_BASE64`（可选，推荐用于公开仓库）：将 `sign.jks` 转为 Base64 存入 Secret（PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("sign.jks"))`）。若配置了该 Secret，可将 `sign.jks` 从 Git 仓库移除并在 `.gitignore` 中忽略；未配置时则默认使用仓库内的 `android-tv/sign.jks`。
 2. 触发 **Release** 工作流并输入版本号（例如 `2.11.0`）后，CI 会自动：
-   - 将 `versionName` 写入输入的版本号；
-   - 按已有 `v*` Release Tag 数量自动递增 `versionCode`（`基础 versionCode + 已有 Tag 数 + 1`）；
+   - 将 `versionName` 写入输入的版本号，并将 `versionCode` 在当前值基础上自动 `+1`；
    - 运行单元测试、编译正式签名 APK 并使用 `apksigner` 校验签名；
-   - 将 `flipclock-v<版本号>-android-tv.apk` 与 Windows / Linux 发布包一并上传至 GitHub Release。
+   - 仅当所有平台构建均无错误时，自动提交更新后的 `android-tv/app/build.gradle.kts` 至当前分支，并在该新提交上打 `v<版本号>` Tag 后将 `flipclock-v<版本号>-android-tv.apk` 与 Windows / Linux 发布包一并上传至 GitHub Release。
 
 ## 小米电视安装与启用第三方屏保步骤
 

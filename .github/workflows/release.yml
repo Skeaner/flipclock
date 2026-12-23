@@ -36,6 +36,10 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
+          if [ "${{ github.ref_type }}" != "branch" ]; then
+            echo "::error::Please run the Release workflow from a branch (e.g. master), not a tag."
+            exit 1
+          fi
           if [[ ! "$INPUT_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Invalid version '$INPUT_VERSION'. Expected semantic version such as 2.11.0 or v2.11.0."
             exit 1
@@ -46,7 +50,6 @@ jobs:
             echo "::error::Tag '${TAG}' already exists on remote."
             exit 1
           fi
-          TAG_COUNT="$(git ls-remote --tags origin 'refs/tags/v*' | awk '!/\^\{\}$/ {c++} END {print c+0}')"
           BASE_VERSION_CODE="$(python3 - <<'EOF'
           import re
           s = open('android-tv/app/build.gradle.kts', encoding='utf-8').read()
@@ -54,11 +57,11 @@ jobs:
           print(int(m.group(1)) if m else 1)
           EOF
           )"
-          ANDROID_VERSION_CODE=$((BASE_VERSION_CODE + TAG_COUNT + 1))
+          ANDROID_VERSION_CODE=$((BASE_VERSION_CODE + 1))
           echo "version=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "android_version_code=${ANDROID_VERSION_CODE}" >> "$GITHUB_OUTPUT"
-          echo "Validated release version: ${CLEAN_VERSION} (tag: ${TAG}, android versionCode: ${ANDROID_VERSION_CODE})"
+          echo "Validated release version: ${CLEAN_VERSION} (tag: ${TAG}, android versionCode: ${BASE_VERSION_CODE} -> ${ANDROID_VERSION_CODE})"
 
   build-windows:
     name: Build Windows (${{ matrix.arch }})
@@ -363,6 +366,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
 
       - name: Download release artifacts
@@ -377,14 +381,43 @@ jobs:
           sha256sum flipclock-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Create and push git tag
+      - name: Commit Android version bump and push git tag
         env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          ANDROID_VERSION_CODE: ${{ needs.validate.outputs.android_version_code }}
           TAG: ${{ needs.validate.outputs.tag }}
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
+          python3 - <<'EOF'
+          import os, re
+          p = 'android-tv/app/build.gradle.kts'
+          s = open(p, encoding='utf-8').read()
+          s, n_code = re.subn(
+              r'(\bversionCode\s*=\s*)\d+',
+              lambda m: m.group(1) + os.environ['ANDROID_VERSION_CODE'],
+              s,
+              count=1,
+          )
+          assert n_code == 1, 'Failed to patch versionCode in android-tv/app/build.gradle.kts'
+          s, n_name = re.subn(
+              r'(\bversionName\s*=\s*")[^"]+(")',
+              lambda m: m.group(1) + os.environ['RELEASE_VERSION'] + m.group(2),
+              s,
+              count=1,
+          )
+          assert n_name == 1, 'Failed to patch versionName in android-tv/app/build.gradle.kts'
+          open(p, 'w', encoding='utf-8').write(s)
+          EOF
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" "${{ github.sha }}" -m "Release $TAG"
-          git push origin "$TAG"
+          git add android-tv/app/build.gradle.kts
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(android): bump version to ${RELEASE_VERSION} (${ANDROID_VERSION_CODE})"
+          fi
+          RELEASE_SHA="$(git rev-parse HEAD)"
+          git tag -a "$TAG" "$RELEASE_SHA" -m "Release $TAG"
+          git push --atomic origin "HEAD:${TARGET_BRANCH}" "$TAG"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

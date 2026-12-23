@@ -148,7 +148,7 @@ Wayland 桌面环境下可设置环境变量 `SDL_VIDEODRIVER=wayland`。
    - `ANDROID_KEYSTORE_BASE64` *（可选）*：`sign.jks` 的 Base64 编码内容；若未配置，工作流会回退使用仓库内的 `android-tv/sign.jks`。
 2. 在 GitHub 仓库顶部进入 **Actions** 页面，左侧选择 **Release**。
 3. 点击 **Run workflow**，输入版本号（例如 `2.11.0` 或 `v2.11.0`），可按需勾选是否为预发布（Prerelease）。
-4. 工作流会自动校验版本号，将输入的版本号同步写入 Android 的 `versionName`，并基于已有 Release Tag 数量自动递增 `versionCode`；随后并行构建 **Windows 64 位**、**Windows 32 位**、**Linux x86_64** 与 **Android TV 签名 APK** 四个发布包，通过静态链接校验与 APK 签名校验后，自动在当前提交上打 `v<版本号>` 标签并发布 GitHub Release（附带 `SHA256SUMS.txt`）。
+4. 工作流会自动校验版本号，将输入的版本号写入 Android 的 `versionName` 并将 `versionCode` 自动 `+1`；随后并行构建 **Windows 64 位**、**Windows 32 位**、**Linux x86_64** 与 **Android TV 签名 APK** 四个发布包，**仅在全部构建与校验通过后**，自动将更新后的 `android-tv/app/build.gradle.kts` 提交回当前分支，在该新提交上打 `v<版本号>` 标签并发布 GitHub Release（附带 `SHA256SUMS.txt`）。
 
 ## 致谢与开源协议
 

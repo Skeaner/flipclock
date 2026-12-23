@@ -145,7 +145,7 @@ This repository includes [`.github/workflows/release.yml`](.github/workflows/rel
    - `ANDROID_KEYSTORE_BASE64` *(optional)*: Base64-encoded `sign.jks` keystore; if omitted, the workflow falls back to `android-tv/sign.jks` in the repository.
 2. Go to the **Actions** tab on GitHub and select **Release**.
 3. Click **Run workflow**, enter the version number (e.g. `2.11.0` or `v2.11.0`), and optionally check **Mark as prerelease**.
-4. The workflow validates the version, sets the Android `versionName` to the release version, auto-increments `versionCode` based on existing release tags, builds **Windows x64**, **Windows x86**, **Linux x86_64**, and **Android TV APK** in parallel, verifies the Windows static linkage and APK signature, tags the commit as `v<version>`, and publishes a GitHub Release with all four packages and `SHA256SUMS.txt` attached.
+4. The workflow validates the version, sets the Android `versionName` to the release version and increments `versionCode` by `+1`, builds **Windows x64**, **Windows x86**, **Linux x86_64**, and **Android TV APK** in parallel, verifies the Windows static linkage and APK signature, and **only after all builds succeed**, commits the updated `android-tv/app/build.gradle.kts` back to the branch, tags that new commit as `v<version>`, and publishes a GitHub Release with all four packages and `SHA256SUMS.txt` attached.
 
 ## Credits & License
 
