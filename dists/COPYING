@@ -4,7 +4,7 @@ FlipClock depends on SDL2 and SDL2_ttf, which are distributed under the terms of
 
 SDL2_ttf also depends on FreeType, which is distributed under the terms of the FreeType License.
 
-flipclock.ttf is Noto Sans SC Bold, which is distributed under the terms of the SIL Open Font License 1.1.
+flipclock.ttf is MiSans Semibold, which is distributed free for personal and commercial use under the MiSans Font Intellectual Property License.
 
 Please visit those links if you need more info about those licenses:
 
@@ -14,4 +14,4 @@ https://www.freetype.org/license.html
 
 http://www.zlib.net/zlib_license.html
 
-https://openfontlicense.org/
+https://hyperos.mi.com/font/en/

@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-基于 SDL2 开发的翻页时钟屏幕保护程序，Fork 自 [AlynxZhou/flipclock](https://github.com/AlynxZhou/flipclock)，在此基础上新增了**顶部日期与星期显示**、**内置开源中文黑体**、**定期防烧屏背景波浪效果**以及 **GitHub Actions 一键输入版本号多平台自动发版**。
+基于 SDL2 开发的翻页时钟屏幕保护程序，Fork 自 [AlynxZhou/flipclock](https://github.com/AlynxZhou/flipclock)，在此基础上新增了**顶部日期与星期显示**、**内置 MiSans Semibold 免费可商用字体**、**定期防烧屏背景波浪效果**以及 **GitHub Actions 一键输入版本号多平台自动发版**。
 
 ![Screenshot](screenshot.png)
 
@@ -10,7 +10,7 @@
 
 - **经典翻页时钟屏保**：流畅的 60 FPS 翻页动画，支持多显示器全屏与窗口模式；静止时自动进入低功耗空闲模式，几乎不占用 CPU。
 - **顶部日期与星期显示（无背景）**：在翻页卡片上方居中渲染清晰无背景的日期与星期，支持自定义格式（如 `yyyy-MM-dd EE`、`yyyy年MM月dd日 EEEE`）、缩放比例（`date_scale`）、中英文星期/月份（`date_lang`）与文字颜色。
-- **内置开源免费中文黑体**：默认字体已替换为 **Noto Sans SC Bold（思源黑体 Bold，SIL OFL 1.1 开源协议）**，原生支持中文汉字与醒目粗体翻页数字，无需额外找字体即可直接显示中文日期与星期。
+- **内置免费可商用中文黑体**：默认字体采用 **MiSans Semibold（小米官方免费可商用字体）**，原生支持中文汉字与醒目清晰的数字显示，无需额外找字体即可直接显示中文日期与星期。
 - **定期防烧屏丝绸光波**：每隔设定时间自动触发一条柔和的单色半透明丝绸光带，从左向右平缓掠过整个屏幕与翻页卡片表面并自然淡出，帮助刷新 OLED/LCD 像素、降低长期静止导致的烧屏风险；支持自定义触发间隔与持续时长。
 - **独立静态 Windows 发布包**：同时提供 64 位（`x64`）与 32 位（`x86`）静态链接版本，无需额外 DLL 文件，也无需预先安装 VC++ 运行库，解压即用。
 - **Android TV / 小米电视原生屏保**：[`android-tv/`](android-tv/README.md) 目录提供基于 Kotlin + `DreamService` 的电视端原生 APK，1:1 还原翻页动画与防烧屏光波，并内置遥控器友好设置页。
@@ -153,5 +153,5 @@ Wayland 桌面环境下可设置环境变量 `SDL_VIDEODRIVER=wayland`。
 ## 致谢与开源协议
 
 - 原项目：[AlynxZhou/flipclock](https://github.com/AlynxZhou/flipclock)
-- 内置字体：**Noto Sans SC Bold（思源黑体 Bold）**（[SIL Open Font License 1.1](https://openfontlicense.org/)）
+- 内置字体：**MiSans Semibold**（[MiSans 字体知识产权许可协议](https://hyperos.mi.com/font/zh/)）
 - 项目协议：[Apache-2.0](./LICENSE)

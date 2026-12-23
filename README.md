@@ -10,7 +10,7 @@ A flip clock screensaver powered by SDL2, forked from [AlynxZhou/flipclock](http
 
 - **Classic Flip Clock Screensaver**: Smooth 60 FPS flip animation with multi-monitor fullscreen and windowed modes, plus low-CPU idle mode when nothing is animating.
 - **Top Date & Weekday Display (No Background)**: Clean, background-free UTF-8 date and weekday display centered above the clock cards, with configurable format (`yyyy-MM-dd EE`, `yyyy/MM/dd EEEE`, etc.), scale (`date_scale`), language (`en` / `zh`), and color.
-- **Built-in Open-Source Chinese Heiti Font**: Bundles **Noto Sans SC Bold** (SIL OFL 1.1), supporting crisp bold clock digits alongside English and Simplified Chinese date formats out of the box.
+- **Built-in Chinese Sans-Serif Font**: Bundles **MiSans Semibold** (free for personal & commercial use under the MiSans Font Intellectual Property License), supporting crisp bold clock digits alongside English and Simplified Chinese date formats out of the box.
 - **Anti-Burn-In Light Wave**: Periodically sweeps a subtle, monochrome twisted silk light ribbon across the screen (including over the clock cards) to exercise pixels and help reduce OLED/LCD burn-in, with configurable interval and duration.
 - **Self-Contained Windows Builds**: Statically linked 64-bit (`x64`) and 32-bit (`x86`) Windows screensaver packages with zero external DLL or VC++ runtime dependencies.
 - **Android TV / Xiaomi TV Screensaver**: Native Kotlin `DreamService` APK under [`android-tv/`](android-tv/README.md) with 1:1 flip animation, anti-burn-in light wave, and D-Pad remote settings UI.
@@ -150,5 +150,5 @@ This repository includes [`.github/workflows/release.yml`](.github/workflows/rel
 ## Credits & License
 
 - Original project: [AlynxZhou/flipclock](https://github.com/AlynxZhou/flipclock)
-- Bundled font: **Noto Sans SC Bold** ([SIL Open Font License 1.1](https://openfontlicense.org/))
+- Bundled font: **MiSans Semibold** ([MiSans Font License](https://hyperos.mi.com/font/en/))
 - Project license: [Apache-2.0](./LICENSE)
