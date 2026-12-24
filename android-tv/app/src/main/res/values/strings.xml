@@ -2,11 +2,16 @@
 <resources>
     <string name="app_name">FlipClock</string>
     <string name="dream_label">FlipClock</string>
+    <string name="accessibility_service_label">FlipClock Screensaver Takeover</string>
+    <string name="accessibility_service_desc">Automatically replaces Xiaomi TV built-in screensaver with FlipClock and wakes cleanly on any remote key press.</string>
     <string name="settings_title">FlipClock TV Screensaver</string>
     <string name="settings_nav_hint">Up/Down: Select · Left/Right/OK: Change</string>
 
     <string name="opt_preview_fullscreen">Fullscreen Preview</string>
     <string name="opt_preview_wave">Test Anti-Burn-In Light Wave</string>
+    <string name="opt_xiaomi_status">Xiaomi TV Takeover Service</string>
+    <string name="opt_xiaomi_takeover">Replace Xiaomi Screensaver</string>
+    <string name="opt_idle_timeout">Fallback Idle Timeout</string>
     <string name="opt_ampm">Time Format</string>
     <string name="opt_show_second">Show Seconds Card</string>
     <string name="opt_show_date">Show Top Date</string>
@@ -31,9 +36,15 @@
     <string name="val_lang_en">English</string>
     <string name="val_minutes">Every %d min</string>
     <string name="val_seconds">%d sec</string>
+    <string name="val_takeover_active">Active · OK to Test</string>
+    <string name="val_takeover_pending">Enabled · Connecting</string>
+    <string name="val_takeover_inactive">Off · Run ADB</string>
+    <string name="val_idle_follow_tv">Off (Follow TV)</string>
+    <string name="val_idle_minutes">After %d min</string>
     <string name="toast_reset_done">Defaults restored</string>
+    <string name="toast_enable_accessibility_via_adb">Enable FlipClock takeover service using the ADB commands on the right</string>
 
     <string name="preview_remote_hint">OK: Toggle Light Wave · Left/Right: Seconds · Up/Down: 12/24h · Back: Exit</string>
-    <string name="adb_guide_title">Xiaomi TV ADB Activation</string>
-    <string name="adb_guide_body">adb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %1$s\n\n# Test immediately:\nadb shell am start -n com.android.systemui/.Somnambulator</string>
+    <string name="adb_guide_title">Xiaomi TV / Android TV ADB Guide</string>
+    <string name="adb_guide_body"># 1. Xiaomi TV (Recommended - Takeover):\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1\nadb shell dumpsys deviceidle whitelist +%2$s\n\n# 2. Standard Android TV (DreamService):\nadb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %3$s</string>
 </resources>

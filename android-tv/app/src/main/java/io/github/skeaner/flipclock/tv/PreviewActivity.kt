@@ -20,10 +20,12 @@ import io.github.skeaner.flipclock.tv.core.FlipClockView
 class PreviewActivity : Activity() {
     companion object {
         const val EXTRA_TRIGGER_WAVE = "trigger_wave"
+        const val EXTRA_SCREENSAVER_MODE = "screensaver_mode"
     }
 
     private lateinit var clockView: FlipClockView
     private lateinit var hintBanner: TextView
+    private var screensaverMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,11 +36,16 @@ class PreviewActivity : Activity() {
         clockView.updateConfig(ConfigStore.load(this))
 
         hintBanner = findViewById(R.id.hint_banner)
+        screensaverMode = intent.getBooleanExtra(EXTRA_SCREENSAVER_MODE, false)
 
-        // Auto-fade hint after 4 seconds so the preview stays clean
-        hintBanner.postDelayed({
-            hintBanner.animate().alpha(0f).setDuration(600L).start()
-        }, 4000L)
+        if (screensaverMode) {
+            hintBanner.visibility = View.GONE
+        } else {
+            // Auto-fade hint after 4 seconds so the preview stays clean
+            hintBanner.postDelayed({
+                hintBanner.animate().alpha(0f).setDuration(600L).start()
+            }, 4000L)
+        }
     }
 
     override fun onResume() {
@@ -60,6 +67,14 @@ class PreviewActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (screensaverMode) {
+            if (keyCode == KeyEvent.KEYCODE_POWER) {
+                finish()
+                return false
+            }
+            finish()
+            return true
+        }
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER,

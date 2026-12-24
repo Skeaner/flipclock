@@ -20,8 +20,11 @@ class FlipClockDreamService : DreamService() {
         isFullscreen = true
         isScreenBright = true
         window?.let { w ->
-            w.attributes = w.attributes.apply {
-                screenOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            runCatching {
+                w.attributes = w.attributes.apply {
+                    screenOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
             }
         }
 

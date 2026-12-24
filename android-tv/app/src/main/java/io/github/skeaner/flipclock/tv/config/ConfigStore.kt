@@ -16,6 +16,8 @@ object ConfigStore {
     private const val KEY_THEME_ID = "theme_id"
     private const val KEY_WAVE_INTERVAL = "wave_interval"
     private const val KEY_WAVE_DURATION = "wave_duration"
+    private const val KEY_XIAOMI_TAKEOVER = "xiaomi_takeover"
+    private const val KEY_IDLE_TIMEOUT_MIN = "idle_timeout_min"
 
     fun load(context: Context): FlipClockConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -32,7 +34,9 @@ object ConfigStore {
             dateScale = prefs.getFloat(KEY_DATE_SCALE, 1.0f).coerceIn(0.5f, 2.0f),
             theme = ClockTheme.fromId(prefs.getString(KEY_THEME_ID, ClockTheme.CLASSIC.id)),
             waveIntervalSec = prefs.getInt(KEY_WAVE_INTERVAL, 300).coerceAtLeast(0),
-            waveDurationSec = prefs.getInt(KEY_WAVE_DURATION, 8).coerceAtLeast(2)
+            waveDurationSec = prefs.getInt(KEY_WAVE_DURATION, 8).coerceAtLeast(2),
+            xiaomiTakeoverEnabled = prefs.getBoolean(KEY_XIAOMI_TAKEOVER, true),
+            idleTimeoutMin = prefs.getInt(KEY_IDLE_TIMEOUT_MIN, 0).coerceAtLeast(0)
         )
     }
 
@@ -49,6 +53,8 @@ object ConfigStore {
             .putString(KEY_THEME_ID, config.theme.id)
             .putInt(KEY_WAVE_INTERVAL, config.waveIntervalSec.coerceAtLeast(0))
             .putInt(KEY_WAVE_DURATION, config.waveDurationSec.coerceAtLeast(2))
+            .putBoolean(KEY_XIAOMI_TAKEOVER, config.xiaomiTakeoverEnabled)
+            .putInt(KEY_IDLE_TIMEOUT_MIN, config.idleTimeoutMin.coerceAtLeast(0))
             .apply()
     }
 

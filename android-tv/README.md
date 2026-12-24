@@ -58,7 +58,33 @@ adb install flipclock-vX.Y.Z-android-tv.apk
 ```
 *(若为本地编译的 Release 包，路径为 `app/build/outputs/apk/release/app-release.apk`；首次连接请在电视屏幕弹窗上用遥控器选择“一律允许”)*
 
-### 3. 设置 FlipClock 为系统屏保
+### 3. 启用 FlipClock 屏保
+
+#### 方式 A：小米电视推荐方案（无障碍屏保接管，解决原生 `DreamService` 被屏蔽问题）
+
+> 绝大多数国行小米电视（PatchWall / MIUI TV / 澎湃 OS TV）在系统底层关闭了 Android 原生 `DreamManagerService`，导致 `screensaver_components` 写入后也不会自动触发。请使用本 App 内置的 **小米电视无障碍屏保接管模式**：
+> - **请保持小米自带屏保为开启状态（不要禁用 `com.mitv.screensaver`）**，让电视继续按系统设置判断空闲时长与视频播放状态（看剧/投屏绝不误弹）；
+> - 当小米电视到点弹出自带屏保时，FlipClock 会在瞬间以全屏覆盖层接管显示；按遥控器任意键立即退出并同步关闭底层自带屏保。
+
+在电脑终端执行以下 3 条命令即可启用：
+
+```bash
+# 1. 启用 FlipClock 无障碍屏保接管服务（若电视已有其他无障碍服务，请用冒号 : 拼接保留）
+adb shell settings put secure enabled_accessibility_services io.github.skeaner.flipclock.tv/.FlipClockAccessibilityService
+adb shell settings put secure accessibility_enabled 1
+
+# 2. 加入系统省电/后台白名单，防止小米电视后台清理
+adb shell dumpsys deviceidle whitelist +io.github.skeaner.flipclock.tv
+```
+
+启用后，打开电视上的 **FlipClock 翻页时钟** 应用：
+- 可在 **「小米电视接管服务状态」** 一栏看到绿色的 **`已激活 · 按确认键测试`**，直接按遥控器确认键即可立刻测试覆盖层效果与任意键唤醒；
+- 如已禁用小米自带屏保，也可在设置页把 **「无操作兜底自动启动」** 设为 3 / 5 / 10 / 15 / 30 分钟。
+
+#### 方式 B：原生 Android TV / 开放系统电视盒子（标准 `DreamService`）
+
+如果你的设备支持标准 Android `DreamService`（如 Google TV、当贝盒子或海外版小米电视）：
+
 ```bash
 # 启用系统屏保开关
 adb shell settings put secure screensaver_enabled 1
@@ -67,21 +93,15 @@ adb shell settings put secure screensaver_activate_on_sleep 1
 # 指定 FlipClock 的 DreamService 组件
 adb shell settings put secure screensaver_components io.github.skeaner.flipclock.tv/.FlipClockDreamService
 
-# 验证是否写入成功
-adb shell settings get secure screensaver_components
-```
-*(若部分新机型提示权限或未生效，可在 `put` 后加上 `--user 0`，即 `adb shell settings put --user 0 secure ...`)*
-
-### 4. 立即触发测试
-```bash
+# 立即触发原生屏保测试
 adb shell am start -n com.android.systemui/.Somnambulator
 ```
-屏保运行期间按遥控器**任意按键**即可唤醒退出；在电视应用列表中打开 **FlipClock 翻页时钟** 图标可随时修改设置或进行全屏预览。
+*(若部分机型提示权限或未生效，可在 `put` 后加上 `--user 0`，即 `adb shell settings put --user 0 secure ...`)*
 
-### 5. 小米电视常见问题排查
-- **被自带“小米画报/艺术画报”抢占**：先在电视设置中关闭自带画报/屏保；若仍被强行拉起，可先通过 `adb shell pm list packages | findstr screen` 查找自带屏保包名（常见如 `com.mitv.screensaver`）再按需停用，切勿误停用桌面包。
-- **修改等待进入屏保的时间**（例如 5 分钟 = `300000` 毫秒）：
+### 4. 常见问题排查
+- **修改小米电视等待进入屏保的时间**：直接在小米电视系统设置 → 通用/屏保设置中调整“进入屏保时间”即可（方式 A 会自动跟随电视设定）。
+- **搭配第三方桌面（如当贝桌面 / Projectivy / 简净桌面）**：`PreviewActivity` 已导出，支持直接启动全屏时钟；附加布尔参数 `screensaver_mode=true` 时支持按任意键退出。
+- **关闭/恢复小米无障碍接管**：
   ```bash
-  adb shell settings put system screen_off_timeout 300000
+  adb shell settings delete secure enabled_accessibility_services
   ```
-- **恢复默认**：在电视设置中重新选择系统自带屏保，或使用 `adb shell settings delete secure screensaver_components`。

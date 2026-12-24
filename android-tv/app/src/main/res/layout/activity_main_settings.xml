@@ -100,6 +100,67 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/row_xiaomi_status"
+                    style="@style/SettingRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nextFocusRight="@+id/adb_guide_scroll">
+
+                    <TextView
+                        style="@style/SettingRowTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/opt_xiaomi_status" />
+
+                    <TextView
+                        android:id="@+id/val_xiaomi_status"
+                        style="@style/SettingRowValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/row_xiaomi_takeover"
+                    style="@style/SettingRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        style="@style/SettingRowTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/opt_xiaomi_takeover" />
+
+                    <TextView
+                        android:id="@+id/val_xiaomi_takeover"
+                        style="@style/SettingRowValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/row_idle_timeout"
+                    style="@style/SettingRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        style="@style/SettingRowTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/opt_idle_timeout" />
+
+                    <TextView
+                        android:id="@+id/val_idle_timeout"
+                        style="@style/SettingRowValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/row_ampm"
                     style="@style/SettingRow"
                     android:layout_width="match_parent"

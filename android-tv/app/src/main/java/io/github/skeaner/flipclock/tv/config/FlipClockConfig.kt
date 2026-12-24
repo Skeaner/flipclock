@@ -63,7 +63,9 @@ data class FlipClockConfig(
     val dateScale: Float = 1.0f,
     val theme: ClockTheme = ClockTheme.CLASSIC,
     val waveIntervalSec: Int = 300,
-    val waveDurationSec: Int = 8
+    val waveDurationSec: Int = 8,
+    val xiaomiTakeoverEnabled: Boolean = true,
+    val idleTimeoutMin: Int = 0
 ) {
     companion object {
         const val DEFAULT_DATE_FORMAT = "yyyy-MM-dd EE"
@@ -83,5 +85,6 @@ data class FlipClockConfig(
         val DATE_SCALE_PRESETS = listOf(0.8f, 1.0f, 1.2f, 1.4f)
         val WAVE_INTERVAL_PRESETS = listOf(0, 60, 180, 300, 600, 900)
         val WAVE_DURATION_PRESETS = listOf(4, 6, 8, 12)
+        val IDLE_TIMEOUT_MIN_PRESETS = listOf(0, 3, 5, 10, 15, 30)
     }
 }

@@ -3,6 +3,7 @@ package io.github.skeaner.flipclock.tv
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
@@ -37,9 +38,10 @@ class MainSettingsActivity : Activity() {
         previewClock = findViewById(R.id.preview_clock)
         previewClock.updateConfig(config)
 
-        val componentName = "${BuildConfig.APPLICATION_ID}/.FlipClockDreamService"
+        val accessibilityComponent = "${BuildConfig.APPLICATION_ID}/.FlipClockAccessibilityService"
+        val dreamComponent = "${BuildConfig.APPLICATION_ID}/.FlipClockDreamService"
         findViewById<TextView>(R.id.tv_adb_guide_body).text =
-            getString(R.string.adb_guide_body, componentName)
+            getString(R.string.adb_guide_body, accessibilityComponent, BuildConfig.APPLICATION_ID, dreamComponent)
 
         bindSettingRows()
         bindAdbGuidePanel()
@@ -110,6 +112,41 @@ class MainSettingsActivity : Activity() {
         bindActionRow(R.id.row_preview_wave) {
             previewClock.triggerWavePreview()
         }
+
+        valueViews["xiaomi_status"] = findViewById(R.id.val_xiaomi_status)
+        bindActionRow(R.id.row_xiaomi_status) {
+            if (FlipClockAccessibilityService.showOverlayForTest()) {
+                return@bindActionRow
+            }
+            val opened = runCatching {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                true
+            }.getOrDefault(false)
+            if (!opened) {
+                Toast.makeText(this, R.string.toast_enable_accessibility_via_adb, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        bindOptionRow(
+            rowId = R.id.row_xiaomi_takeover,
+            valueViewId = R.id.val_xiaomi_takeover,
+            key = "xiaomi_takeover",
+            onStep = { _ ->
+                updateConfig(config.copy(xiaomiTakeoverEnabled = !config.xiaomiTakeoverEnabled))
+            }
+        )
+
+        bindOptionRow(
+            rowId = R.id.row_idle_timeout,
+            valueViewId = R.id.val_idle_timeout,
+            key = "idle_timeout",
+            onStep = { dir ->
+                val list = FlipClockConfig.IDLE_TIMEOUT_MIN_PRESETS
+                val idx = list.indexOf(config.idleTimeoutMin).let { if (it < 0) 0 else it }
+                val next = list[(idx + dir + list.size) % list.size]
+                updateConfig(config.copy(idleTimeoutMin = next))
+            }
+        )
 
         bindOptionRow(
             rowId = R.id.row_ampm,
@@ -222,6 +259,7 @@ class MainSettingsActivity : Activity() {
 
         bindActionRow(R.id.row_reset_defaults) {
             config = ConfigStore.reset(this)
+            FlipClockAccessibilityService.onConfigChanged()
             previewClock.updateConfig(config)
             refreshAllValues()
             Toast.makeText(this, R.string.toast_reset_done, Toast.LENGTH_SHORT).show()
@@ -269,12 +307,36 @@ class MainSettingsActivity : Activity() {
     private fun updateConfig(newConfig: FlipClockConfig) {
         config = newConfig
         ConfigStore.save(this, config)
+        FlipClockAccessibilityService.onConfigChanged()
         previewClock.updateConfig(config)
         refreshAllValues()
     }
 
     private fun refreshAllValues() {
         val isZhUi = Locale.getDefault().language.startsWith("zh")
+        valueViews["xiaomi_status"]?.let { tv ->
+            when {
+                FlipClockAccessibilityService.isServiceRunning() -> {
+                    tv.text = getString(R.string.val_takeover_active)
+                    tv.setTextColor(0xFF7BE082.toInt())
+                }
+                FlipClockAccessibilityService.isServiceEnabledInSettings(this) -> {
+                    tv.text = getString(R.string.val_takeover_pending)
+                    tv.setTextColor(0xFFFFC857.toInt())
+                }
+                else -> {
+                    tv.text = getString(R.string.val_takeover_inactive)
+                    tv.setTextColor(0xFFB8B8B8.toInt())
+                }
+            }
+        }
+        valueViews["xiaomi_takeover"]?.text = getString(
+            if (config.xiaomiTakeoverEnabled) R.string.val_on else R.string.val_off
+        )
+        valueViews["idle_timeout"]?.text = when (config.idleTimeoutMin) {
+            0 -> getString(R.string.val_idle_follow_tv)
+            else -> getString(R.string.val_idle_minutes, config.idleTimeoutMin)
+        }
         valueViews["ampm"]?.text = getString(
             if (config.ampm) R.string.val_12h else R.string.val_24h
         )

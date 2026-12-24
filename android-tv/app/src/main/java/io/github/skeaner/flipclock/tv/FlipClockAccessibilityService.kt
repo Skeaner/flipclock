@@ -1,0 +1,389 @@
+package io.github.skeaner.flipclock.tv
+
+import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.FrameLayout
+import io.github.skeaner.flipclock.tv.config.ConfigStore
+import io.github.skeaner.flipclock.tv.core.FlipClockView
+import io.github.skeaner.flipclock.tv.core.XiaomiScreensaverMatcher
+
+/**
+ * Xiaomi TV screensaver takeover service.
+ *
+ * Many Xiaomi TV firmwares (PatchWall / MIUI TV / HyperOS TV) disable Android's native
+ * `config_dreamsSupported` so standard `DreamService` screensavers never activate.
+ *
+ * This service solves that cleanly in two ways:
+ * 1. Takeover mode (default): watches `TYPE_WINDOW_STATE_CHANGED` and overlays FlipClock
+ *    the instant Xiaomi's built-in screensaver (`com.mitv.screensaver`, etc.) appears—reusing
+ *    the TV's own idle & video-playback detection so movies are never interrupted.
+ * 2. Optional idle-timeout fallback: if configured (> 0 min), starts FlipClock after N minutes
+ *    without remote key input.
+ *
+ * Uses `TYPE_ACCESSIBILITY_OVERLAY` (API 22+) so it works across Android 5.1..15 without
+ * hitting Android 10+ Background Activity Launch (BAL) restrictions or needing extra overlay
+ * permissions.
+ */
+class FlipClockAccessibilityService : AccessibilityService() {
+
+    companion object {
+        private const val TAG = "FlipClockTakeover"
+        private const val DISMISS_COOLDOWN_MS = 2500L
+
+        @Volatile
+        private var activeInstance: FlipClockAccessibilityService? = null
+
+        fun isServiceRunning(): Boolean = activeInstance != null
+
+        fun isServiceEnabledInSettings(context: Context): Boolean {
+            return try {
+                val enabled = Settings.Secure.getInt(
+                    context.contentResolver,
+                    Settings.Secure.ACCESSIBILITY_ENABLED,
+                    0
+                ) == 1
+                if (!enabled) return false
+                val services = Settings.Secure.getString(
+                    context.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                ).orEmpty()
+                val shortName = "${context.packageName}/.${FlipClockAccessibilityService::class.java.simpleName}"
+                val fullName = "${context.packageName}/${FlipClockAccessibilityService::class.java.name}"
+                services.split(':').any { it.equals(shortName, ignoreCase = true) || it.equals(fullName, ignoreCase = true) }
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        fun onConfigChanged() {
+            activeInstance?.refreshIdleTimer()
+        }
+
+        fun showOverlayForTest(): Boolean {
+            val svc = activeInstance ?: return false
+            svc.mainHandler.post {
+                svc.showOverlay(triggeredByXiaomiScreensaver = false)
+            }
+            return true
+        }
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var windowManager: WindowManager? = null
+    private var overlayContainer: FrameLayout? = null
+    private var overlayClockView: FlipClockView? = null
+
+    private var showingOverlay = false
+    private var triggeredByXiaomiScreensaver = false
+    private var lastDismissUptimeMs = 0L
+    private var consumeNextKeyUpCode: Int? = null
+    private var lastForegroundPackage: String? = null
+    private var screenOffReceiverRegistered = false
+
+    private val idleTriggerRunnable = Runnable {
+        if (showingOverlay) return@Runnable
+        val cfg = ConfigStore.load(this)
+        if (cfg.idleTimeoutMin <= 0) return@Runnable
+        if (!isScreenInteractive()) return@Runnable
+        if (lastForegroundPackage == packageName) {
+            refreshIdleTimer()
+            return@Runnable
+        }
+        Log.i(TAG, "Idle timeout (${cfg.idleTimeoutMin} min) reached; showing FlipClock overlay.")
+        showOverlay(triggeredByXiaomiScreensaver = false)
+    }
+
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                dismissOverlay(dismissUnderlyingXiaomi = false)
+                mainHandler.removeCallbacks(idleTriggerRunnable)
+            } else if (intent?.action == Intent.ACTION_SCREEN_ON) {
+                refreshIdleTimer()
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        activeInstance = this
+        windowManager = getSystemService(WINDOW_SERVICE) as? WindowManager
+        if (!screenOffReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            registerReceiver(screenOffReceiver, filter)
+            screenOffReceiverRegistered = true
+        }
+        refreshIdleTimer()
+        Log.i(TAG, "FlipClockAccessibilityService connected.")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+
+        val pkg = event.packageName?.toString()
+        val cls = event.className?.toString()
+        if (!pkg.isNullOrEmpty()) {
+            lastForegroundPackage = pkg
+        }
+
+        if (pkg == packageName) {
+            mainHandler.removeCallbacks(idleTriggerRunnable)
+            return
+        }
+
+        val cfg = ConfigStore.load(this)
+        if (cfg.xiaomiTakeoverEnabled &&
+            XiaomiScreensaverMatcher.isXiaomiScreensaver(pkg, cls, packageName)
+        ) {
+            val nowMs = SystemClock.uptimeMillis()
+            if (nowMs - lastDismissUptimeMs < DISMISS_COOLDOWN_MS) {
+                // User just woke up from FlipClock; dismiss the underlying Xiaomi screensaver cleanly
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                return
+            }
+            if (!showingOverlay) {
+                Log.i(TAG, "Detected Xiaomi screensaver ($pkg/$cls); taking over with FlipClock.")
+                showOverlay(triggeredByXiaomiScreensaver = true)
+            }
+            return
+        }
+
+        if (!showingOverlay) {
+            refreshIdleTimer()
+        }
+    }
+
+    override fun onKeyEvent(event: KeyEvent?): Boolean {
+        if (event == null) return false
+
+        if (showingOverlay) {
+            // Allow Power key to pass through to TV so user can still turn off the TV
+            if (event.keyCode == KeyEvent.KEYCODE_POWER) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    dismissOverlay(dismissUnderlyingXiaomi = false)
+                }
+                return false
+            }
+
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                consumeNextKeyUpCode = event.keyCode
+                dismissOverlay(dismissUnderlyingXiaomi = triggeredByXiaomiScreensaver)
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_UP && consumeNextKeyUpCode == event.keyCode) {
+                consumeNextKeyUpCode = null
+                return true
+            }
+            return true
+        }
+
+        // Consume the trailing KEY_UP right after wake-up so the home screen ignores it
+        if (event.action == KeyEvent.ACTION_UP && consumeNextKeyUpCode == event.keyCode) {
+            consumeNextKeyUpCode = null
+            return true
+        }
+
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            refreshIdleTimer()
+        }
+        return false
+    }
+
+    override fun onInterrupt() {
+        dismissOverlay(dismissUnderlyingXiaomi = false)
+    }
+
+    override fun onDestroy() {
+        dismissOverlay(dismissUnderlyingXiaomi = false)
+        mainHandler.removeCallbacksAndMessages(null)
+        if (screenOffReceiverRegistered) {
+            runCatching { unregisterReceiver(screenOffReceiver) }
+            screenOffReceiverRegistered = false
+        }
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        super.onDestroy()
+    }
+
+    private fun refreshIdleTimer() {
+        mainHandler.removeCallbacks(idleTriggerRunnable)
+        if (showingOverlay) return
+        val cfg = ConfigStore.load(this)
+        if (cfg.idleTimeoutMin > 0 && isScreenInteractive()) {
+            mainHandler.postDelayed(idleTriggerRunnable, cfg.idleTimeoutMin * 60_000L)
+        }
+    }
+
+    private fun isScreenInteractive(): Boolean {
+        val pm = getSystemService(POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isInteractive
+    }
+
+    private fun showOverlay(triggeredByXiaomiScreensaver: Boolean) {
+        if (showingOverlay) return
+        mainHandler.removeCallbacks(idleTriggerRunnable)
+
+        // API 21 fallback (TYPE_ACCESSIBILITY_OVERLAY was introduced in API 22)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) {
+            launchFallbackActivity()
+            return
+        }
+
+        val wm = windowManager ?: (getSystemService(WINDOW_SERVICE) as? WindowManager) ?: return
+        windowManager = wm
+        val cfg = ConfigStore.load(this)
+
+        val clockView = FlipClockView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            updateConfig(cfg)
+        }
+
+        val container = object : FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
+                if (event != null && event.action == KeyEvent.ACTION_DOWN) {
+                    if (event.keyCode == KeyEvent.KEYCODE_POWER) {
+                        dismissOverlay(dismissUnderlyingXiaomi = false)
+                        return false
+                    }
+                    consumeNextKeyUpCode = event.keyCode
+                    dismissOverlay(dismissUnderlyingXiaomi = this@FlipClockAccessibilityService.triggeredByXiaomiScreensaver)
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }.apply {
+            setBackgroundColor(cfg.theme.backgroundColor)
+            isFocusable = true
+            isFocusableInTouchMode = true
+            addView(clockView)
+        }
+
+        @Suppress("DEPRECATION")
+        container.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
+
+        val params = buildOverlayLayoutParams(withOrientation = true)
+        val added = runCatching {
+            wm.addView(container, params)
+            true
+        }.getOrElse { firstErr ->
+            Log.w(TAG, "addView with orientation failed, retrying without orientation", firstErr)
+            runCatching {
+                wm.addView(container, buildOverlayLayoutParams(withOrientation = false))
+                true
+            }.getOrElse { secondErr ->
+                Log.e(TAG, "Failed to attach TYPE_ACCESSIBILITY_OVERLAY", secondErr)
+                false
+            }
+        }
+
+        if (!added) {
+            clockView.release()
+            launchFallbackActivity()
+            return
+        }
+
+        this.triggeredByXiaomiScreensaver = triggeredByXiaomiScreensaver
+        overlayContainer = container
+        overlayClockView = clockView
+        showingOverlay = true
+        container.requestFocus()
+        clockView.start(triggerWaveImmediately = false)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun buildOverlayLayoutParams(withOrientation: Boolean): WindowManager.LayoutParams {
+        val flags = WindowManager.LayoutParams.FLAG_FULLSCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+
+        return WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            flags,
+            PixelFormat.OPAQUE
+        ).apply {
+            if (withOrientation) {
+                screenOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+        }
+    }
+
+    private fun dismissOverlay(dismissUnderlyingXiaomi: Boolean) {
+        if (!showingOverlay) return
+        showingOverlay = false
+        val wasXiaomiTriggered = triggeredByXiaomiScreensaver
+        triggeredByXiaomiScreensaver = false
+        lastDismissUptimeMs = SystemClock.uptimeMillis()
+
+        overlayClockView?.release()
+        overlayClockView = null
+
+        val container = overlayContainer
+        overlayContainer = null
+        if (container != null) {
+            runCatching { windowManager?.removeViewImmediate(container) }
+        }
+
+        if (dismissUnderlyingXiaomi && wasXiaomiTriggered) {
+            // Dismiss the underlying Xiaomi screensaver window if it is still sitting on top
+            val activePkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            if (XiaomiScreensaverMatcher.isXiaomiScreensaver(activePkg, null, packageName) ||
+                XiaomiScreensaverMatcher.isXiaomiScreensaver(lastForegroundPackage, null, packageName)
+            ) {
+                mainHandler.postDelayed({
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                }, 80L)
+            }
+        }
+
+        refreshIdleTimer()
+    }
+
+    private fun launchFallbackActivity() {
+        val intent = Intent(this, PreviewActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            putExtra(PreviewActivity.EXTRA_SCREENSAVER_MODE, true)
+        }
+        runCatching { startActivity(intent) }
+    }
+}
