@@ -8,7 +8,7 @@
 
 - **1:1 视觉与动画复刻**：300ms `cos` 折叠翻页动画、圆角卡片与中线分割、低功耗空闲模式（静止时零无效渲染，动画期 60 FPS）。
 - **轻量零依赖**：直接使用系统默认粗体无衬线字体，不引入 `Leanback` / `Compose` 等重型框架，兼容 **Android 5.0 (API 21) ～ Android 15 (API 35)**，正式签名 APK 体积不足 100 KB。
-- **双模式屏保支持**：同时支持标准 Android TV `DreamService` 与**小米电视专属无障碍屏保接管模式**（解决国行小米电视屏蔽原生屏保接口的问题），并支持可选的「无操作兜底自动启动」与「保持 ADB 调试开启」。
+- **双模式屏保与息屏自愈复活**：同时支持标准 Android TV `DreamService` 与**小米电视专属无障碍屏保接管模式**，内置参考 `aerial-tv` 的四层防掉线自愈架构（`NotificationListenerService` + `SyncAdapter` 息屏复活、`excludeFromRecents` 防误划、安全冒号追加不覆盖小爱同学），并支持可选的「无操作兜底自动启动」与「保持 ADB 调试开启」。
 - **防烧屏丝带光波**：完整移植桌面端 `320×180` 叠加混合（`ADD`）单色扭曲光波，支持自定义触发间隔与持续时长。
 - **遥控器友好设置页**：打开 App 即可用电视遥控器方向键调整 12/24 小时制、显示秒数、顶部日期语言与格式、4 套暗色/护眼/复古配色主题、缩放比例与光波参数，右侧实时联动预览并内嵌可滚动 ADB 命令指引。
 
@@ -63,32 +63,32 @@ adb install -r flipclock-vX.Y.Z-android-tv.apk
 
 ### 3. 启用 FlipClock 屏保
 
-#### 方式 A：小米电视推荐方案（无障碍屏保接管，解决原生 `DreamService` 被屏蔽问题）
+#### 方式 A：小米电视推荐方案（无障碍屏保接管 + 息屏自愈复活）
 
-> 绝大多数国行小米电视（PatchWall / MIUI TV / 澎湃 OS TV）在系统底层关闭了 Android 原生 `DreamManagerService`，导致 `screensaver_components` 写入后也不会自动触发。请使用本 App 内置的 **小米电视无障碍屏保接管模式**：
+> 绝大多数国行小米电视（PatchWall / MIUI TV / 澎湃 OS TV）不仅关闭了原生 `DreamManagerService`，还会**在息屏待机时对第三方 App 执行 `force-stop`**（导致 Android 清空其无障碍配置）。本应用参考 `aerial-tv` 内置了四层防掉线自愈机制：
 > - **请保持小米自带屏保为开启状态（不要禁用 `com.mitv.screensaver`）**，让电视继续按系统设置判断空闲时长与视频播放状态（看剧/投屏绝不误弹）；
-> - 当小米电视到点弹出自带屏保时，FlipClock 会在瞬间以全屏覆盖层接管显示；按遥控器任意键立即退出并同步关闭底层自带屏保。
+> - **`NotificationListenerService`（`FlipClockRevivalListener`）+ `SyncAdapter`（`RevivalSyncService`）双保险复活**：不受小米息屏 `force-stop` 清除影响（同时兼容 `ro.config.low_ram=true` 禁用通知监听的低内存机型），唤醒或系统改动设置后自动以冒号 `:` **安全追加**回 `enabled_accessibility_services`，**完整保留小爱同学、K 歌服务和 `aerial-tv`**；
+> - **`excludeFromRecents="true"`**：避免出现在最近任务卡片中被误划导致 `force-stop`。
 
-在电脑终端执行以下命令即可启用：
+在电脑终端执行以下 3 条一次性授权命令：
 
 ```bash
-# 1. 启用 FlipClock 无障碍屏保接管服务（若电视已有其他无障碍服务，请用冒号 : 拼接保留）
-adb shell settings put secure enabled_accessibility_services io.github.skeaner.flipclock.tv/.FlipClockAccessibilityService
-adb shell settings put secure accessibility_enabled 1
-
-# 2. 加入系统省电/后台白名单，防止小米电视后台清理
-adb shell dumpsys deviceidle whitelist +io.github.skeaner.flipclock.tv
-
-# 3.（可选）若需开启“保持 ADB 调试开启”功能，额外执行一次授权
+# 1. 允许 FlipClock 安全自愈无障碍列表（同时也是“保持 ADB 调试开启”所需权限）
 adb shell pm grant io.github.skeaner.flipclock.tv android.permission.WRITE_SECURE_SETTINGS
+
+# 2. 允许伴生通知监听服务在息屏 force-stop 后自动复活 FlipClock（不读取任何通知内容）
+adb shell cmd notification allow_listener io.github.skeaner.flipclock.tv/.FlipClockRevivalListener
+
+# 3. 加入系统省电/后台白名单
+adb shell dumpsys deviceidle whitelist +io.github.skeaner.flipclock.tv
 ```
 
-启用后，打开电视上的 **FlipClock 翻页时钟** 应用：
-- 可在 **「小米电视接管服务状态」** 一栏看到绿色的 **`已激活 · 按确认键测试`**，直接按遥控器确认键即可立刻测试覆盖层效果与任意键唤醒；
+执行完上述 3 条命令后，**只需在电视上打开一次 FlipClock 翻页时钟**，应用就会自动把自己安全追加进 `enabled_accessibility_services`（绝不覆盖小爱同学）并注册 `SyncAdapter` 兜底账户：
+- 可在 **「小米电视接管服务状态」** 一栏看到绿色的 **`已激活（含复活守护）· 确认键测试`**，直接按确认键即可立刻测试覆盖层效果与任意键唤醒；
 - 如已禁用小米自带屏保，也可在设置页把 **「无操作兜底自动启动」** 设为 3 / 5 / 10 / 15 / 30 分钟；
-- 如经常被小米电视待机自动关闭 ADB，可在执行上述第 3 条授权后，将设置页中的 **「保持 ADB 调试开启」** 设为开启（显示绿色 **`开启 · 已授权`** 后即生效，默认关闭以保障局域网安全）。
+- 如经常被小米电视待机自动关闭 ADB，可直接将设置页中的 **「保持 ADB 调试开启」** 设为开启（显示绿色 **`开启 · 已授权`** 后即生效，默认关闭以保障局域网安全）。
 
-> **与 `aerial-tv` 等第三方桌面共存提示**：若电视同时使用同样依赖无障碍服务的第三方桌面（如 `aerial-tv`），请先查看现有值 `adb shell settings get secure enabled_accessibility_services`，再用冒号 `:` 将两个服务拼接后写入，切勿直接覆盖；并在第三方桌面内关闭其自带屏保。
+> **与 `aerial-tv` 桌面共存提示**：FlipClock 与 `aerial-tv` 均采用「保留已有服务 + 冒号追加」策略，不会互相覆盖，只需在 `aerial-tv` 内关闭其自带屏保即可完美共存。
 
 #### 方式 B：原生 Android TV / 开放系统电视盒子（标准 `DreamService`）
 
@@ -111,6 +111,7 @@ adb shell am start -n com.android.systemui/.Somnambulator
 - **修改小米电视等待进入屏保的时间**：直接在小米电视系统设置 → 通用/屏保设置中调整“进入屏保时间”即可（方式 A 会自动跟随电视设定）。
 - **搭配第三方桌面（如 `aerial-tv` / 当贝桌面 / Projectivy / 简净桌面）**：`PreviewActivity` 已导出，支持直接启动全屏时钟；附加布尔参数 `screensaver_mode=true` 时支持按任意键退出。
 - **关闭/恢复小米无障碍接管**：
+  先在 FlipClock 设置页把 **「自动接管小米自带屏保」** 设为关闭（避免复活守护再次自动启用），如需彻底取消通知监听授权可执行：
   ```bash
-  adb shell settings delete secure enabled_accessibility_services
+  adb shell cmd notification disallow_listener io.github.skeaner.flipclock.tv/.FlipClockRevivalListener
   ```

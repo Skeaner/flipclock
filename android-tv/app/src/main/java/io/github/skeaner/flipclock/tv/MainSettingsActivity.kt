@@ -13,6 +13,7 @@ import android.widget.Toast
 import io.github.skeaner.flipclock.tv.config.ClockTheme
 import io.github.skeaner.flipclock.tv.config.ConfigStore
 import io.github.skeaner.flipclock.tv.config.FlipClockConfig
+import io.github.skeaner.flipclock.tv.core.AccessibilityGuardHelper
 import io.github.skeaner.flipclock.tv.core.AdbKeepAliveHelper
 import io.github.skeaner.flipclock.tv.core.DateFormatter
 import io.github.skeaner.flipclock.tv.core.FlipClockView
@@ -40,10 +41,18 @@ class MainSettingsActivity : Activity() {
         previewClock.updateConfig(config)
 
         val accessibilityComponent = "${BuildConfig.APPLICATION_ID}/.FlipClockAccessibilityService"
+        val revivalComponent = "${BuildConfig.APPLICATION_ID}/.FlipClockRevivalListener"
         val dreamComponent = "${BuildConfig.APPLICATION_ID}/.FlipClockDreamService"
         findViewById<TextView>(R.id.tv_adb_guide_body).text =
-            getString(R.string.adb_guide_body, accessibilityComponent, BuildConfig.APPLICATION_ID, dreamComponent)
+            getString(
+                R.string.adb_guide_body,
+                accessibilityComponent,
+                BuildConfig.APPLICATION_ID,
+                revivalComponent,
+                dreamComponent
+            )
 
+        RevivalSync.ensure(this)
         bindSettingRows()
         bindAdbGuidePanel()
         refreshAllValues()
@@ -53,6 +62,8 @@ class MainSettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         config = ConfigStore.load(this)
+        RevivalSync.ensure(this)
+        AccessibilityGuardHelper.restoreAllIfConfigured(this)
         previewClock.updateConfig(config)
         previewClock.start(triggerWaveImmediately = false)
         refreshAllValues()
@@ -337,7 +348,14 @@ class MainSettingsActivity : Activity() {
     private fun refreshAllValues() {
         val isZhUi = Locale.getDefault().language.startsWith("zh")
         valueViews["xiaomi_status"]?.let { tv ->
+            val revivalReady = (FlipClockRevivalListener.isConnected ||
+                AccessibilityGuardHelper.isNotificationListenerEnabled(this)) &&
+                AdbKeepAliveHelper.hasWriteSecureSettingsPermission(this)
             when {
+                FlipClockAccessibilityService.isServiceRunning() && revivalReady -> {
+                    tv.text = getString(R.string.val_takeover_active_guarded)
+                    tv.setTextColor(0xFF7BE082.toInt())
+                }
                 FlipClockAccessibilityService.isServiceRunning() -> {
                     tv.text = getString(R.string.val_takeover_active)
                     tv.setTextColor(0xFF7BE082.toInt())

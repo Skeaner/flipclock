@@ -23,6 +23,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import io.github.skeaner.flipclock.tv.config.ConfigStore
+import io.github.skeaner.flipclock.tv.core.AccessibilityGuardHelper
 import io.github.skeaner.flipclock.tv.core.AdbKeepAliveHelper
 import io.github.skeaner.flipclock.tv.core.FlipClockView
 import io.github.skeaner.flipclock.tv.core.XiaomiScreensaverMatcher
@@ -50,6 +51,7 @@ class FlipClockAccessibilityService : AccessibilityService() {
         private const val TAG = "FlipClockTakeover"
         private const val DISMISS_COOLDOWN_MS = 2500L
         private const val MIN_ADB_REENABLE_INTERVAL_MS = 1500L
+        private const val MIN_ACCESSIBILITY_HEAL_INTERVAL_MS = 2000L
 
         @Volatile
         private var activeInstance: FlipClockAccessibilityService? = null
@@ -106,7 +108,9 @@ class FlipClockAccessibilityService : AccessibilityService() {
     private var lastForegroundPackage: String? = null
     private var screenOffReceiverRegistered = false
     private var adbObserverRegistered = false
+    private var accessibilityObserverRegistered = false
     private var lastAdbRestoreUptimeMs = 0L
+    private var lastAccessibilityHealUptimeMs = 0L
 
     private val adbScreenOnCheckRunnable = Runnable {
         ensureAdbIfConfigured(force = false)
@@ -119,6 +123,16 @@ class FlipClockAccessibilityService : AccessibilityService() {
 
         override fun onChange(selfChange: Boolean) {
             ensureAdbIfConfigured(force = false)
+        }
+    }
+
+    private val accessibilitySettingsObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            healAccessibilityIfRemoved()
+        }
+
+        override fun onChange(selfChange: Boolean) {
+            healAccessibilityIfRemoved()
         }
     }
 
@@ -165,6 +179,8 @@ class FlipClockAccessibilityService : AccessibilityService() {
         }
         refreshIdleTimer()
         syncAdbKeepAliveState()
+        registerAccessibilityObserver()
+        RevivalSync.ensure(this)
         Log.i(TAG, "FlipClockAccessibilityService connected.")
     }
 
@@ -248,6 +264,7 @@ class FlipClockAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         dismissOverlay(dismissUnderlyingXiaomi = false)
         unregisterAdbObserver()
+        unregisterAccessibilityObserver()
         mainHandler.removeCallbacksAndMessages(null)
         if (screenOffReceiverRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
@@ -257,6 +274,32 @@ class FlipClockAccessibilityService : AccessibilityService() {
             activeInstance = null
         }
         super.onDestroy()
+    }
+
+    private fun registerAccessibilityObserver() {
+        if (accessibilityObserverRegistered) return
+        val uri = Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return
+        runCatching {
+            contentResolver.registerContentObserver(uri, false, accessibilitySettingsObserver)
+            accessibilityObserverRegistered = true
+        }
+    }
+
+    private fun unregisterAccessibilityObserver() {
+        if (!accessibilityObserverRegistered) return
+        runCatching { contentResolver.unregisterContentObserver(accessibilitySettingsObserver) }
+        accessibilityObserverRegistered = false
+    }
+
+    private fun healAccessibilityIfRemoved() {
+        if (AccessibilityGuardHelper.isIntentionalRebindInProgress()) return
+        if (!isScreenInteractive()) return
+        val nowMs = SystemClock.uptimeMillis()
+        if (nowMs - lastAccessibilityHealUptimeMs < MIN_ACCESSIBILITY_HEAL_INTERVAL_MS) return
+        if (!isServiceEnabledInSettings(this)) {
+            lastAccessibilityHealUptimeMs = nowMs
+            AccessibilityGuardHelper.ensureAccessibilityEnabled(this)
+        }
     }
 
     private fun syncAdbKeepAliveState() {

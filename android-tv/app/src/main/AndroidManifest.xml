@@ -6,6 +6,14 @@
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
+    <uses-permission
+        android:name="android.permission.GET_ACCOUNTS"
+        android:maxSdkVersion="22" />
+    <uses-permission
+        android:name="android.permission.AUTHENTICATE_ACCOUNTS"
+        android:maxSdkVersion="22" />
 
     <uses-feature
         android:name="android.hardware.touchscreen"
@@ -25,6 +33,7 @@
         <activity
             android:name=".MainSettingsActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/app_name"
             android:launchMode="singleTask"
@@ -39,6 +48,7 @@
         <activity
             android:name=".PreviewActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/app_name"
             android:screenOrientation="sensorLandscape"
@@ -46,6 +56,7 @@
 
         <service
             android:name=".FlipClockAccessibilityService"
+            android:directBootAware="true"
             android:exported="true"
             android:label="@string/accessibility_service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -55,6 +66,39 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <service
+            android:name=".FlipClockRevivalListener"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="@string/revival_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".RevivalSyncService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.content.SyncAdapter" />
+            </intent-filter>
+            <meta-data
+                android:name="android.content.SyncAdapter"
+                android:resource="@xml/revival_sync" />
+        </service>
+
+        <service
+            android:name=".RevivalAccountService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accounts.AccountAuthenticator"
+                android:resource="@xml/revival_account" />
         </service>
 
         <service
@@ -74,6 +118,7 @@
 
         <receiver
             android:name=".BootCompletedReceiver"
+            android:directBootAware="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

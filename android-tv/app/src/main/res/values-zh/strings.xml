@@ -4,6 +4,7 @@
     <string name="dream_label">FlipClock 翻页时钟</string>
     <string name="accessibility_service_label">FlipClock 电视屏保接管</string>
     <string name="accessibility_service_desc">当小米电视自动弹出系统屏保时无缝切换为 FlipClock 翻页时钟，按遥控器任意键立刻唤醒退出。</string>
+    <string name="revival_listener_label">FlipClock 息屏复活守护</string>
     <string name="settings_title">FlipClock 电视屏保设置</string>
     <string name="settings_nav_hint">上下键选择 · 左右/确认键切换</string>
 
@@ -37,6 +38,7 @@
     <string name="val_lang_en">English</string>
     <string name="val_minutes">每 %d 分钟</string>
     <string name="val_seconds">%d 秒</string>
+    <string name="val_takeover_active_guarded">已激活（含复活守护）· 确认键测试</string>
     <string name="val_takeover_active">已激活 · 按确认键测试</string>
     <string name="val_takeover_pending">已启用 · 等待连接</string>
     <string name="val_takeover_inactive">未开启 · 请执行右侧 ADB</string>
@@ -50,5 +52,5 @@
 
     <string name="preview_remote_hint">确认键：预览光波 · 左右键：秒数 · 上下键：12/24小时制 · 返回键：退出</string>
     <string name="adb_guide_title">小米电视 / Android TV 启用命令</string>
-    <string name="adb_guide_body"># 一、小米电视推荐（无障碍接管自带屏保）：\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1\nadb shell dumpsys deviceidle whitelist +%2$s\n\n# 可选：允许应用保持 ADB 调试开启（一次性授权）：\nadb shell pm grant %2$s android.permission.WRITE_SECURE_SETTINGS\n\n# 二、原生 Android TV 盒子（DreamService）：\nadb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %3$s</string>
+    <string name="adb_guide_body"># 一、小米电视推荐（接管屏保 + 息屏自愈复活）：\nadb shell pm grant %2$s android.permission.WRITE_SECURE_SETTINGS\nadb shell cmd notification allow_listener %3$s\nadb shell dumpsys deviceidle whitelist +%2$s\n# 执行完打开一次 FlipClock 即可自动安全追加无障碍（不覆盖小爱同学）\n# （如需手动追加，请用冒号拼接：%1$s）\n\n# 二、原生 Android TV 盒子（DreamService）：\nadb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %4$s</string>
 </resources>

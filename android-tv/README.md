@@ -8,7 +8,7 @@ A native Kotlin Android TV screensaver powered by `DreamService`, an optional Xi
 
 - **1:1 Visual & Animation Parity**: Smooth 300ms cosine folding flip animation, rounded split cards, and low-CPU idle mode (zero redundant redraws while static; 60 FPS during flip and wave animations).
 - **Ultra-Lightweight & Zero Heavy Dependencies**: Uses the TV's built-in bold sans-serif typeface with no Leanback or Compose overhead, supporting **Android 5.0 (API 21) through Android 15 (API 35)** in a signed Release APK under 100 KB.
-- **Dual Screensaver Modes**: Supports both standard Android TV `DreamService` and a **Xiaomi TV Accessibility Takeover Service** (for MIUI TV / PatchWall / HyperOS TV firmwares that disable Android's native `DreamManagerService`), plus optional fallback idle timeout and optional **Keep ADB Enabled** guard.
+- **Dual Screensaver Modes & Standby Revival**: Supports both standard Android TV `DreamService` and a **Xiaomi TV Accessibility Takeover Service** (for MIUI TV / PatchWall / HyperOS TV firmwares that disable Android's native `DreamManagerService`), backed by `aerial-tv`-style standby auto-revival (`NotificationListenerService` + `SyncAdapter` + `excludeFromRecents` + safe colon-append without overwriting XiaoAI), plus optional fallback idle timeout and optional **Keep ADB Enabled** guard.
 - **Anti-Burn-In Light Wave**: Faithful `320×180` additive (`ADD`) monochrome twisted silk light ribbon with configurable interval and duration.
 - **TV Remote (D-Pad) Settings UI**: Configure 12/24-hour format, seconds card, top date language & format, 4 dark/night-soft/retro themes, scaling, wave parameters, and takeover options with a live side-by-side mini preview and scrollable ADB command reference.
 
@@ -63,32 +63,33 @@ adb install -r flipclock-vX.Y.Z-android-tv.apk
 
 ### 3. Activate FlipClock Screensaver
 
-#### Method A: Xiaomi TV Recommended Mode (Accessibility Takeover)
+#### Method A: Xiaomi TV Recommended Mode (Accessibility Takeover + Standby Revival)
 
-> Most mainland Xiaomi TV firmwares disable Android's native `DreamManagerService` (`config_dreamsSupported=false`), so `screensaver_components` has no effect. Use FlipClock's built-in **Xiaomi TV Takeover Service** instead:
+> Most mainland Xiaomi TV firmwares disable Android's native `DreamManagerService` (`config_dreamsSupported=false`) and `force-stop` third-party apps on standby (which causes Android to drop their AccessibilityService). FlipClock handles this using the same proven 4-layer survival strategy as `aerial-tv`:
 > - **Keep Xiaomi's built-in screensaver enabled (do NOT disable `com.mitv.screensaver`)** so the TV continues to handle idle timing and video-playback detection (movies and casting are never interrupted);
-> - The instant Xiaomi's screensaver launches, FlipClock seamlessly takes over using a fullscreen hardware-accelerated `TYPE_ACCESSIBILITY_OVERLAY`; pressing any remote key dismisses both FlipClock and the underlying Xiaomi screensaver.
+> - **`NotificationListenerService` (`FlipClockRevivalListener`) + `SyncAdapter` (`RevivalSyncService`)**: Survive Xiaomi's standby `force-stop` (including low-RAM TVs where notification listeners are blocked) and automatically append FlipClock back into `enabled_accessibility_services` while **preserving XiaoAI, Karaoke, `aerial-tv`, and any other enabled services**;
+> - **`excludeFromRecents="true"`**: Prevents accidentally swiping FlipClock away from the Recents menu and triggering a `force-stop`.
 
-Run these commands from your computer:
+Run these 3 one-time ADB commands from your computer:
 
 ```bash
-# 1. Enable FlipClock Accessibility Takeover (if another accessibility service is already active, join with ':' instead of overwriting)
-adb shell settings put secure enabled_accessibility_services io.github.skeaner.flipclock.tv/.FlipClockAccessibilityService
-adb shell settings put secure accessibility_enabled 1
-
-# 2. Add to battery/background whitelist so Xiaomi TV does not kill it in standby
-adb shell dumpsys deviceidle whitelist +io.github.skeaner.flipclock.tv
-
-# 3. (Optional) Grant permission if you want to use the "Keep ADB Enabled" toggle
+# 1. Allow FlipClock to safely auto-append its accessibility service (and optionally keep ADB on)
 adb shell pm grant io.github.skeaner.flipclock.tv android.permission.WRITE_SECURE_SETTINGS
+
+# 2. Allow the companion NotificationListenerService to revive FlipClock after standby force-stops
+#    (never reads or touches notifications)
+adb shell cmd notification allow_listener io.github.skeaner.flipclock.tv/.FlipClockRevivalListener
+
+# 3. Add to battery/background whitelist
+adb shell dumpsys deviceidle whitelist +io.github.skeaner.flipclock.tv
 ```
 
-Open **FlipClock** on the TV:
-- **Xiaomi TV Takeover Service** should display green **`Active · OK to Test`** — press OK to test the overlay and any-key wake immediately;
+After running the commands above, simply open **FlipClock** once on the TV — it will automatically append itself to `enabled_accessibility_services` (without overwriting XiaoAI or `aerial-tv`) and register the `SyncAdapter` fallback:
+- **Xiaomi TV Takeover Service** should display green **`Active (Revival Ready) · OK to Test`** — press OK to test the overlay and any-key wake immediately;
 - If you have disabled Xiaomi's built-in screensaver, you can optionally set **Fallback Idle Timeout** to 3 / 5 / 10 / 15 / 30 minutes;
-- If your Xiaomi TV disables ADB on standby, run step 3 above and enable **Keep ADB Enabled** (shows green **`On · Granted`**; off by default for LAN security).
+- If your Xiaomi TV disables ADB on standby, enable **Keep ADB Enabled** (shows green **`On · Granted`**; off by default for LAN security).
 
-> **Coexisting with third-party launchers (e.g. `aerial-tv`)**: If your launcher also uses an Accessibility Service, inspect existing entries first with `adb shell settings get secure enabled_accessibility_services` and append `:io.github.skeaner.flipclock.tv/.FlipClockAccessibilityService` rather than overwriting, and turn off the launcher's built-in screensaver.
+> **Coexisting with third-party launchers (e.g. `aerial-tv`)**: Both FlipClock and `aerial-tv` safely preserve existing entries when updating `enabled_accessibility_services`, so they work side-by-side cleanly. Just turn off `aerial-tv`'s built-in screensaver so only FlipClock handles screensaver display.
 
 #### Method B: Standard Android TV / Open TV Boxes (`DreamService`)
 
@@ -111,6 +112,7 @@ adb shell am start -n com.android.systemui/.Somnambulator
 - **Adjusting screensaver idle delay on Xiaomi TV**: Change the built-in screensaver timeout directly in Xiaomi TV's system settings (Method A follows it automatically).
 - **Launching from third-party launchers (`aerial-tv`, Projectivy, etc.)**: `PreviewActivity` is exported for direct fullscreen launch; pass boolean extra `screensaver_mode=true` for any-key exit behavior.
 - **Disable Accessibility Takeover**:
+  Simply turn off **Replace Xiaomi Screensaver** inside FlipClock settings (so standby revival won't re-add it), and optionally disallow the listener:
   ```bash
-  adb shell settings delete secure enabled_accessibility_services
+  adb shell cmd notification disallow_listener io.github.skeaner.flipclock.tv/.FlipClockRevivalListener
   ```
