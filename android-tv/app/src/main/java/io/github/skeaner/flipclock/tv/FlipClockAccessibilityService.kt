@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.database.ContentObserver
 import android.graphics.PixelFormat
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +23,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import io.github.skeaner.flipclock.tv.config.ConfigStore
+import io.github.skeaner.flipclock.tv.core.AdbKeepAliveHelper
 import io.github.skeaner.flipclock.tv.core.FlipClockView
 import io.github.skeaner.flipclock.tv.core.XiaomiScreensaverMatcher
 
@@ -46,6 +49,7 @@ class FlipClockAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "FlipClockTakeover"
         private const val DISMISS_COOLDOWN_MS = 2500L
+        private const val MIN_ADB_REENABLE_INTERVAL_MS = 1500L
 
         @Volatile
         private var activeInstance: FlipClockAccessibilityService? = null
@@ -73,7 +77,12 @@ class FlipClockAccessibilityService : AccessibilityService() {
         }
 
         fun onConfigChanged() {
-            activeInstance?.refreshIdleTimer()
+            activeInstance?.let { svc ->
+                svc.mainHandler.post {
+                    svc.refreshIdleTimer()
+                    svc.syncAdbKeepAliveState()
+                }
+            }
         }
 
         fun showOverlayForTest(): Boolean {
@@ -96,6 +105,22 @@ class FlipClockAccessibilityService : AccessibilityService() {
     private var consumeNextKeyUpCode: Int? = null
     private var lastForegroundPackage: String? = null
     private var screenOffReceiverRegistered = false
+    private var adbObserverRegistered = false
+    private var lastAdbRestoreUptimeMs = 0L
+
+    private val adbScreenOnCheckRunnable = Runnable {
+        ensureAdbIfConfigured(force = false)
+    }
+
+    private val adbSettingsObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            ensureAdbIfConfigured(force = false)
+        }
+
+        override fun onChange(selfChange: Boolean) {
+            ensureAdbIfConfigured(force = false)
+        }
+    }
 
     private val idleTriggerRunnable = Runnable {
         if (showingOverlay) return@Runnable
@@ -115,8 +140,13 @@ class FlipClockAccessibilityService : AccessibilityService() {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
                 dismissOverlay(dismissUnderlyingXiaomi = false)
                 mainHandler.removeCallbacks(idleTriggerRunnable)
+                mainHandler.removeCallbacks(adbScreenOnCheckRunnable)
             } else if (intent?.action == Intent.ACTION_SCREEN_ON) {
                 refreshIdleTimer()
+                ensureAdbIfConfigured(force = true)
+                // Xiaomi TVs sometimes reset adb_enabled 1-2s after wake-up
+                mainHandler.removeCallbacks(adbScreenOnCheckRunnable)
+                mainHandler.postDelayed(adbScreenOnCheckRunnable, 2000L)
             }
         }
     }
@@ -134,6 +164,7 @@ class FlipClockAccessibilityService : AccessibilityService() {
             screenOffReceiverRegistered = true
         }
         refreshIdleTimer()
+        syncAdbKeepAliveState()
         Log.i(TAG, "FlipClockAccessibilityService connected.")
     }
 
@@ -216,6 +247,7 @@ class FlipClockAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         dismissOverlay(dismissUnderlyingXiaomi = false)
+        unregisterAdbObserver()
         mainHandler.removeCallbacksAndMessages(null)
         if (screenOffReceiverRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
@@ -225,6 +257,44 @@ class FlipClockAccessibilityService : AccessibilityService() {
             activeInstance = null
         }
         super.onDestroy()
+    }
+
+    private fun syncAdbKeepAliveState() {
+        val cfg = ConfigStore.load(this)
+        if (cfg.keepAdbEnabled) {
+            registerAdbObserver()
+            ensureAdbIfConfigured(force = true)
+        } else {
+            unregisterAdbObserver()
+        }
+    }
+
+    private fun registerAdbObserver() {
+        if (adbObserverRegistered) return
+        val uri = Settings.Global.getUriFor(Settings.Global.ADB_ENABLED) ?: return
+        runCatching {
+            contentResolver.registerContentObserver(uri, false, adbSettingsObserver)
+            adbObserverRegistered = true
+        }
+    }
+
+    private fun unregisterAdbObserver() {
+        if (!adbObserverRegistered) return
+        runCatching { contentResolver.unregisterContentObserver(adbSettingsObserver) }
+        adbObserverRegistered = false
+    }
+
+    private fun ensureAdbIfConfigured(force: Boolean) {
+        val cfg = ConfigStore.load(this)
+        if (!cfg.keepAdbEnabled) return
+        if (AdbKeepAliveHelper.isAdbEnabled(this)) return
+
+        val nowMs = SystemClock.uptimeMillis()
+        if (!force && nowMs - lastAdbRestoreUptimeMs < MIN_ADB_REENABLE_INTERVAL_MS) {
+            return
+        }
+        lastAdbRestoreUptimeMs = nowMs
+        AdbKeepAliveHelper.ensureAdbEnabled(this)
     }
 
     private fun refreshIdleTimer() {

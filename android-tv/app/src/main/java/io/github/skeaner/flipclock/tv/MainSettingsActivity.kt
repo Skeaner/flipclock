@@ -13,6 +13,7 @@ import android.widget.Toast
 import io.github.skeaner.flipclock.tv.config.ClockTheme
 import io.github.skeaner.flipclock.tv.config.ConfigStore
 import io.github.skeaner.flipclock.tv.config.FlipClockConfig
+import io.github.skeaner.flipclock.tv.core.AdbKeepAliveHelper
 import io.github.skeaner.flipclock.tv.core.DateFormatter
 import io.github.skeaner.flipclock.tv.core.FlipClockView
 import java.util.Calendar
@@ -145,6 +146,27 @@ class MainSettingsActivity : Activity() {
                 val idx = list.indexOf(config.idleTimeoutMin).let { if (it < 0) 0 else it }
                 val next = list[(idx + dir + list.size) % list.size]
                 updateConfig(config.copy(idleTimeoutMin = next))
+            }
+        )
+
+        bindOptionRow(
+            rowId = R.id.row_keep_adb,
+            valueViewId = R.id.val_keep_adb,
+            key = "keep_adb",
+            onStep = { _ ->
+                val next = !config.keepAdbEnabled
+                updateConfig(config.copy(keepAdbEnabled = next))
+                if (next) {
+                    if (AdbKeepAliveHelper.hasWriteSecureSettingsPermission(this)) {
+                        AdbKeepAliveHelper.ensureAdbEnabled(this)
+                    } else {
+                        Toast.makeText(
+                            this,
+                            R.string.toast_grant_write_secure_settings,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
             }
         )
 
@@ -336,6 +358,22 @@ class MainSettingsActivity : Activity() {
         valueViews["idle_timeout"]?.text = when (config.idleTimeoutMin) {
             0 -> getString(R.string.val_idle_follow_tv)
             else -> getString(R.string.val_idle_minutes, config.idleTimeoutMin)
+        }
+        valueViews["keep_adb"]?.let { tv ->
+            when {
+                !config.keepAdbEnabled -> {
+                    tv.text = getString(R.string.val_off)
+                    tv.setTextColor(0xFFB8B8B8.toInt())
+                }
+                AdbKeepAliveHelper.hasWriteSecureSettingsPermission(this) -> {
+                    tv.text = getString(R.string.val_keep_adb_granted)
+                    tv.setTextColor(0xFF7BE082.toInt())
+                }
+                else -> {
+                    tv.text = getString(R.string.val_keep_adb_need_grant)
+                    tv.setTextColor(0xFFFFC857.toInt())
+                }
+            }
         }
         valueViews["ampm"]?.text = getString(
             if (config.ampm) R.string.val_12h else R.string.val_24h

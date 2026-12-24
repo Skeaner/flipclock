@@ -1,107 +1,116 @@
-# FlipClock Android TV / 小米电视屏保
+# FlipClock for Android TV / Xiaomi TV
 
-基于原生 Kotlin + Android `DreamService` + `Canvas` 实现的 FlipClock 电视屏保，完整移植桌面版（C/SDL2）的翻页卡片物理动画、顶部日期与星期显示及周期性防烧屏光波动画。
+English | [简体中文](README.zh-CN.md)
 
-## 特性
+A native Kotlin Android TV screensaver powered by `DreamService`, an optional Xiaomi TV Accessibility takeover service, and hardware-accelerated `Canvas` rendering. It faithfully ports the desktop (C/SDL2) flip card physics, top date & weekday display, and periodic anti-burn-in light wave animation.
 
-- **1:1 视觉与动画复刻**：300ms `cos` 折叠翻页动画、圆角卡片与中线分割、低功耗空闲模式（静止时零无效渲染，动画期 60 FPS）。
-- **轻量零依赖**：直接使用系统默认粗体无衬线字体，不引入 `Leanback` / `Compose` 等重型框架，兼容 **Android 5.0 (API 21) ～ Android 15 (API 35)**，APK 体积小巧。
-- **防烧屏丝带光波**：完整移植桌面端 `320×180` 叠加混合（`ADD`）单色扭曲光波，支持自定义触发间隔与持续时长。
-- **遥控器友好设置页**：打开 App 即可用电视遥控器方向键调整 12/24 小时制、显示秒数、顶部日期语言与格式、4 套暗色/护眼/复古配色主题、缩放比例与光波参数，右侧实时联动预览。
+## Features
 
-## 获取 APK
+- **1:1 Visual & Animation Parity**: Smooth 300ms cosine folding flip animation, rounded split cards, and low-CPU idle mode (zero redundant redraws while static; 60 FPS during flip and wave animations).
+- **Ultra-Lightweight & Zero Heavy Dependencies**: Uses the TV's built-in bold sans-serif typeface with no Leanback or Compose overhead, supporting **Android 5.0 (API 21) through Android 15 (API 35)** in a signed Release APK under 100 KB.
+- **Dual Screensaver Modes**: Supports both standard Android TV `DreamService` and a **Xiaomi TV Accessibility Takeover Service** (for MIUI TV / PatchWall / HyperOS TV firmwares that disable Android's native `DreamManagerService`), plus optional fallback idle timeout and optional **Keep ADB Enabled** guard.
+- **Anti-Burn-In Light Wave**: Faithful `320×180` additive (`ADD`) monochrome twisted silk light ribbon with configurable interval and duration.
+- **TV Remote (D-Pad) Settings UI**: Configure 12/24-hour format, seconds card, top date language & format, 4 dark/night-soft/retro themes, scaling, wave parameters, and takeover options with a live side-by-side mini preview and scrollable ADB command reference.
 
-### 方式一：直接下载 GitHub Releases 签名包（推荐）
+## Getting the APK
 
-前往仓库 [Releases 页面](https://github.com/Skeaner/flipclock/releases) 下载 `flipclock-vX.Y.Z-android-tv.apk` 即可直接安装。
+### Option 1: Download from GitHub Releases (Recommended)
 
-### 方式二：使用 Android Studio 或命令行本地打包
+Download `flipclock-vX.Y.Z-android-tv.apk` directly from the [Releases page](https://github.com/Skeaner/flipclock/releases).
 
-1. 使用 **Android Studio** 直接打开本目录：`android-tv/`。
-2. 在 `android-tv/local.properties` 中配置签名密码（不会提交到 Git）：
+### Option 2: Build Locally with Android Studio or Gradle
+
+1. Open the `android-tv/` directory directly in **Android Studio**.
+2. Add your keystore password in `android-tv/local.properties` (git-ignored):
    ```properties
-   sign.Password=你的签名密码
+   sign.Password=your_keystore_password
    ```
-3. 等待 Gradle 同步完成（工程已配置 `Gradle 9.1.0` + `AGP 9.0.1` + `compileSdk 35`）。
-4. 打包安装版 APK：
-   - **正式签名包**：菜单栏选择 `Build -> Generate App Bundles or APKs -> Generate APKs`（已启用代码混淆与资源压缩），输出位于 `app/build/outputs/apk/release/app-release.apk`。
-   - 或在终端执行：
+3. Let Gradle sync (`Gradle 9.1.0` + `AGP 9.0.1` + `compileSdk 35`).
+4. Build the signed APK:
+   - In Android Studio: `Build -> Generate App Bundles or APKs -> Generate APKs` (R8 minification and resource shrinking enabled; output at `app/build/outputs/apk/release/app-release.apk`).
+   - Or from the terminal:
      ```powershell
      .\gradlew.bat assembleRelease
      ```
 
-## GitHub Actions 自动签名发布配置
+## GitHub Actions Automated Release Setup
 
-根目录的 [`.github/workflows/release.yml`](../.github/workflows/release.yml) 会在发版时自动同步编译并发布 `flipclock-vX.Y.Z-android-tv.apk`：
+The root [`.github/workflows/release.yml`](../.github/workflows/release.yml) automatically builds and attaches `flipclock-vX.Y.Z-android-tv.apk` on every release:
 
-1. 在 GitHub 仓库进入 **Settings -> Secrets and variables -> Actions**，新增：
-   - `ANDROID_SIGN_PASSWORD`（必填）：`sign.jks` 的 keystore / key 密码。构建时会临时生成 `android-tv/local.properties` 供 Gradle 读取，完成后自动删除。
-   - `ANDROID_KEYSTORE_BASE64`（可选，推荐用于公开仓库）：将 `sign.jks` 转为 Base64 存入 Secret（PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("sign.jks"))`）。若配置了该 Secret，可将 `sign.jks` 从 Git 仓库移除并在 `.gitignore` 中忽略；未配置时则默认使用仓库内的 `android-tv/sign.jks`。
-2. 触发 **Release** 工作流并输入版本号（例如 `2.11.0`）后，CI 会自动：
-   - 将 `versionName` 写入输入的版本号，并将 `versionCode` 在当前值基础上自动 `+1`；
-   - 运行单元测试、编译正式签名 APK 并使用 `apksigner` 校验签名；
-   - 仅当所有平台构建均无错误时，自动提交更新后的 `android-tv/app/build.gradle.kts` 至当前分支，并在该新提交上打 `v<版本号>` Tag 后将 `flipclock-v<版本号>-android-tv.apk` 与 Windows / Linux 发布包一并上传至 GitHub Release。
+1. In your GitHub repository under **Settings -> Secrets and variables -> Actions**, add:
+   - `ANDROID_SIGN_PASSWORD` *(required)*: Keystore / key password for `sign.jks`. Written to a temporary `android-tv/local.properties` during CI and removed immediately afterward.
+   - `ANDROID_KEYSTORE_BASE64` *(optional, recommended for public repos)*: Base64-encoded contents of `sign.jks` (PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("sign.jks"))`). When set, you can keep `sign.jks` out of Git; otherwise the workflow falls back to `android-tv/sign.jks` in the repository.
+2. When you trigger the **Release** workflow with a version number (e.g. `2.11.0`):
+   - `versionName` is set to the release version and `versionCode` is incremented by `+1`;
+   - Unit tests run, the signed Release APK is assembled, and its signature is verified with `apksigner`;
+   - Only after all platform builds succeed, the updated `android-tv/app/build.gradle.kts` is committed back to the branch, tagged as `v<version>`, and published alongside the Windows and Linux packages.
 
-## 小米电视安装与启用第三方屏保步骤
+## Installation & Activation on Xiaomi TV / Android TV
 
-> 小米电视（PatchWall / MIUI TV / 澎湃 OS TV）在系统设置界面中隐藏了原生第三方屏保入口，安装 APK 后需通过 **ADB** 指定系统屏保组件。
+> Xiaomi TVs (PatchWall / MIUI TV / HyperOS TV) hide third-party screensaver controls from the system UI and often disable Android's native `DreamManagerService`, so activation is performed via **ADB**.
 
-### 1. 开启小米电视 ADB 调试
-1. 打开小米电视 **设置 -> 关于**，用遥控器连续点击 **产品型号** 多次，直到提示“已处于开发者模式”。
-2. 返回进入 **账号与安全**，开启 **ADB 调试** 与 **安装未知来源的应用**。
-3. 在 **设置 -> 网络信息** 中查看电视的局域网 IP（例如 `192.168.1.100`）。
+### 1. Enable ADB Debugging on Xiaomi TV
+1. Go to **Settings -> About** and click **Product Model** repeatedly until Developer Mode is enabled.
+2. Go to **Account & Security** and turn on **ADB Debugging** and **Install from Unknown Sources**.
+3. Check the TV's LAN IP address under **Settings -> Network Info** (e.g. `192.168.1.100`).
 
-### 2. 连接电视并安装 APK
+### 2. Connect and Install the APK
 ```bash
 adb connect 192.168.1.100:5555
-adb install flipclock-vX.Y.Z-android-tv.apk
+adb install -r flipclock-vX.Y.Z-android-tv.apk
 ```
-*(若为本地编译的 Release 包，路径为 `app/build/outputs/apk/release/app-release.apk`；首次连接请在电视屏幕弹窗上用遥控器选择“一律允许”)*
+*(For a local release build, use `app/build/outputs/apk/release/app-release.apk`. Always use `-r` when upgrading so your Accessibility Service configuration and granted permissions are preserved. Accept the debugging authorization prompt on the TV screen on first connection.)*
 
-### 3. 启用 FlipClock 屏保
+### 3. Activate FlipClock Screensaver
 
-#### 方式 A：小米电视推荐方案（无障碍屏保接管，解决原生 `DreamService` 被屏蔽问题）
+#### Method A: Xiaomi TV Recommended Mode (Accessibility Takeover)
 
-> 绝大多数国行小米电视（PatchWall / MIUI TV / 澎湃 OS TV）在系统底层关闭了 Android 原生 `DreamManagerService`，导致 `screensaver_components` 写入后也不会自动触发。请使用本 App 内置的 **小米电视无障碍屏保接管模式**：
-> - **请保持小米自带屏保为开启状态（不要禁用 `com.mitv.screensaver`）**，让电视继续按系统设置判断空闲时长与视频播放状态（看剧/投屏绝不误弹）；
-> - 当小米电视到点弹出自带屏保时，FlipClock 会在瞬间以全屏覆盖层接管显示；按遥控器任意键立即退出并同步关闭底层自带屏保。
+> Most mainland Xiaomi TV firmwares disable Android's native `DreamManagerService` (`config_dreamsSupported=false`), so `screensaver_components` has no effect. Use FlipClock's built-in **Xiaomi TV Takeover Service** instead:
+> - **Keep Xiaomi's built-in screensaver enabled (do NOT disable `com.mitv.screensaver`)** so the TV continues to handle idle timing and video-playback detection (movies and casting are never interrupted);
+> - The instant Xiaomi's screensaver launches, FlipClock seamlessly takes over using a fullscreen hardware-accelerated `TYPE_ACCESSIBILITY_OVERLAY`; pressing any remote key dismisses both FlipClock and the underlying Xiaomi screensaver.
 
-在电脑终端执行以下 3 条命令即可启用：
+Run these commands from your computer:
 
 ```bash
-# 1. 启用 FlipClock 无障碍屏保接管服务（若电视已有其他无障碍服务，请用冒号 : 拼接保留）
+# 1. Enable FlipClock Accessibility Takeover (if another accessibility service is already active, join with ':' instead of overwriting)
 adb shell settings put secure enabled_accessibility_services io.github.skeaner.flipclock.tv/.FlipClockAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 
-# 2. 加入系统省电/后台白名单，防止小米电视后台清理
+# 2. Add to battery/background whitelist so Xiaomi TV does not kill it in standby
 adb shell dumpsys deviceidle whitelist +io.github.skeaner.flipclock.tv
+
+# 3. (Optional) Grant permission if you want to use the "Keep ADB Enabled" toggle
+adb shell pm grant io.github.skeaner.flipclock.tv android.permission.WRITE_SECURE_SETTINGS
 ```
 
-启用后，打开电视上的 **FlipClock 翻页时钟** 应用：
-- 可在 **「小米电视接管服务状态」** 一栏看到绿色的 **`已激活 · 按确认键测试`**，直接按遥控器确认键即可立刻测试覆盖层效果与任意键唤醒；
-- 如已禁用小米自带屏保，也可在设置页把 **「无操作兜底自动启动」** 设为 3 / 5 / 10 / 15 / 30 分钟。
+Open **FlipClock** on the TV:
+- **Xiaomi TV Takeover Service** should display green **`Active · OK to Test`** — press OK to test the overlay and any-key wake immediately;
+- If you have disabled Xiaomi's built-in screensaver, you can optionally set **Fallback Idle Timeout** to 3 / 5 / 10 / 15 / 30 minutes;
+- If your Xiaomi TV disables ADB on standby, run step 3 above and enable **Keep ADB Enabled** (shows green **`On · Granted`**; off by default for LAN security).
 
-#### 方式 B：原生 Android TV / 开放系统电视盒子（标准 `DreamService`）
+> **Coexisting with third-party launchers (e.g. `aerial-tv`)**: If your launcher also uses an Accessibility Service, inspect existing entries first with `adb shell settings get secure enabled_accessibility_services` and append `:io.github.skeaner.flipclock.tv/.FlipClockAccessibilityService` rather than overwriting, and turn off the launcher's built-in screensaver.
 
-如果你的设备支持标准 Android `DreamService`（如 Google TV、当贝盒子或海外版小米电视）：
+#### Method B: Standard Android TV / Open TV Boxes (`DreamService`)
+
+For Google TV, international Xiaomi TVs, or standard Android TV boxes where `DreamService` is supported:
 
 ```bash
-# 启用系统屏保开关
+# Enable system screensaver
 adb shell settings put secure screensaver_enabled 1
 adb shell settings put secure screensaver_activate_on_sleep 1
 
-# 指定 FlipClock 的 DreamService 组件
+# Point screensaver component to FlipClockDreamService
 adb shell settings put secure screensaver_components io.github.skeaner.flipclock.tv/.FlipClockDreamService
 
-# 立即触发原生屏保测试
+# Test immediately
 adb shell am start -n com.android.systemui/.Somnambulator
 ```
-*(若部分机型提示权限或未生效，可在 `put` 后加上 `--user 0`，即 `adb shell settings put --user 0 secure ...`)*
+*(If a device rejects `settings put`, try inserting `--user 0`, e.g. `adb shell settings put --user 0 secure ...`)*
 
-### 4. 常见问题排查
-- **修改小米电视等待进入屏保的时间**：直接在小米电视系统设置 → 通用/屏保设置中调整“进入屏保时间”即可（方式 A 会自动跟随电视设定）。
-- **搭配第三方桌面（如当贝桌面 / Projectivy / 简净桌面）**：`PreviewActivity` 已导出，支持直接启动全屏时钟；附加布尔参数 `screensaver_mode=true` 时支持按任意键退出。
-- **关闭/恢复小米无障碍接管**：
+### 4. Troubleshooting
+- **Adjusting screensaver idle delay on Xiaomi TV**: Change the built-in screensaver timeout directly in Xiaomi TV's system settings (Method A follows it automatically).
+- **Launching from third-party launchers (`aerial-tv`, Projectivy, etc.)**: `PreviewActivity` is exported for direct fullscreen launch; pass boolean extra `screensaver_mode=true` for any-key exit behavior.
+- **Disable Accessibility Takeover**:
   ```bash
   adb shell settings delete secure enabled_accessibility_services
   ```

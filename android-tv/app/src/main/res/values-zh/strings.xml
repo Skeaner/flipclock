@@ -12,6 +12,7 @@
     <string name="opt_xiaomi_status">小米电视接管服务状态</string>
     <string name="opt_xiaomi_takeover">自动接管小米自带屏保</string>
     <string name="opt_idle_timeout">无操作兜底自动启动</string>
+    <string name="opt_keep_adb">保持 ADB 调试开启</string>
     <string name="opt_ampm">时间制式</string>
     <string name="opt_show_second">显示秒数卡片</string>
     <string name="opt_show_date">显示顶部日期</string>
@@ -41,10 +42,13 @@
     <string name="val_takeover_inactive">未开启 · 请执行右侧 ADB</string>
     <string name="val_idle_follow_tv">关闭（跟随电视屏保）</string>
     <string name="val_idle_minutes">%d 分钟无操作</string>
+    <string name="val_keep_adb_granted">开启 · 已授权</string>
+    <string name="val_keep_adb_need_grant">开启 · 需 ADB 授权</string>
     <string name="toast_reset_done">已恢复默认设置</string>
     <string name="toast_enable_accessibility_via_adb">请按右侧 ADB 命令启用小米电视接管服务</string>
+    <string name="toast_grant_write_secure_settings">请在电脑执行右侧 pm grant WRITE_SECURE_SETTINGS 授权命令</string>
 
     <string name="preview_remote_hint">确认键：预览光波 · 左右键：秒数 · 上下键：12/24小时制 · 返回键：退出</string>
     <string name="adb_guide_title">小米电视 / Android TV 启用命令</string>
-    <string name="adb_guide_body"># 一、小米电视推荐（无障碍接管自带屏保）：\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1\nadb shell dumpsys deviceidle whitelist +%2$s\n\n# 二、原生 Android TV 盒子（DreamService）：\nadb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %3$s</string>
+    <string name="adb_guide_body"># 一、小米电视推荐（无障碍接管自带屏保）：\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1\nadb shell dumpsys deviceidle whitelist +%2$s\n\n# 可选：允许应用保持 ADB 调试开启（一次性授权）：\nadb shell pm grant %2$s android.permission.WRITE_SECURE_SETTINGS\n\n# 二、原生 Android TV 盒子（DreamService）：\nadb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %3$s</string>
 </resources>

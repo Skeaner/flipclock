@@ -65,7 +65,8 @@ data class FlipClockConfig(
     val waveIntervalSec: Int = 300,
     val waveDurationSec: Int = 8,
     val xiaomiTakeoverEnabled: Boolean = true,
-    val idleTimeoutMin: Int = 0
+    val idleTimeoutMin: Int = 0,
+    val keepAdbEnabled: Boolean = false
 ) {
     companion object {
         const val DEFAULT_DATE_FORMAT = "yyyy-MM-dd EE"

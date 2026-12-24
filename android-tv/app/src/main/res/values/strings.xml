@@ -12,6 +12,7 @@
     <string name="opt_xiaomi_status">Xiaomi TV Takeover Service</string>
     <string name="opt_xiaomi_takeover">Replace Xiaomi Screensaver</string>
     <string name="opt_idle_timeout">Fallback Idle Timeout</string>
+    <string name="opt_keep_adb">Keep ADB Enabled</string>
     <string name="opt_ampm">Time Format</string>
     <string name="opt_show_second">Show Seconds Card</string>
     <string name="opt_show_date">Show Top Date</string>
@@ -41,10 +42,13 @@
     <string name="val_takeover_inactive">Off · Run ADB</string>
     <string name="val_idle_follow_tv">Off (Follow TV)</string>
     <string name="val_idle_minutes">After %d min</string>
+    <string name="val_keep_adb_granted">On · Granted</string>
+    <string name="val_keep_adb_need_grant">On · Run pm grant</string>
     <string name="toast_reset_done">Defaults restored</string>
     <string name="toast_enable_accessibility_via_adb">Enable FlipClock takeover service using the ADB commands on the right</string>
+    <string name="toast_grant_write_secure_settings">Please run the pm grant WRITE_SECURE_SETTINGS command shown on the right</string>
 
     <string name="preview_remote_hint">OK: Toggle Light Wave · Left/Right: Seconds · Up/Down: 12/24h · Back: Exit</string>
     <string name="adb_guide_title">Xiaomi TV / Android TV ADB Guide</string>
-    <string name="adb_guide_body"># 1. Xiaomi TV (Recommended - Takeover):\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1\nadb shell dumpsys deviceidle whitelist +%2$s\n\n# 2. Standard Android TV (DreamService):\nadb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %3$s</string>
+    <string name="adb_guide_body"># 1. Xiaomi TV (Recommended - Takeover):\nadb shell settings put secure enabled_accessibility_services %1$s\nadb shell settings put secure accessibility_enabled 1\nadb shell dumpsys deviceidle whitelist +%2$s\n\n# Optional - Keep ADB Enabled (one-time grant):\nadb shell pm grant %2$s android.permission.WRITE_SECURE_SETTINGS\n\n# 2. Standard Android TV (DreamService):\nadb shell settings put secure screensaver_enabled 1\nadb shell settings put secure screensaver_activate_on_sleep 1\nadb shell settings put secure screensaver_components %3$s</string>
 </resources>

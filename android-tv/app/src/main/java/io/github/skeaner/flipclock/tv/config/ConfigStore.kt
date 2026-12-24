@@ -18,6 +18,7 @@ object ConfigStore {
     private const val KEY_WAVE_DURATION = "wave_duration"
     private const val KEY_XIAOMI_TAKEOVER = "xiaomi_takeover"
     private const val KEY_IDLE_TIMEOUT_MIN = "idle_timeout_min"
+    private const val KEY_KEEP_ADB_ENABLED = "keep_adb_enabled"
 
     fun load(context: Context): FlipClockConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -36,7 +37,8 @@ object ConfigStore {
             waveIntervalSec = prefs.getInt(KEY_WAVE_INTERVAL, 300).coerceAtLeast(0),
             waveDurationSec = prefs.getInt(KEY_WAVE_DURATION, 8).coerceAtLeast(2),
             xiaomiTakeoverEnabled = prefs.getBoolean(KEY_XIAOMI_TAKEOVER, true),
-            idleTimeoutMin = prefs.getInt(KEY_IDLE_TIMEOUT_MIN, 0).coerceAtLeast(0)
+            idleTimeoutMin = prefs.getInt(KEY_IDLE_TIMEOUT_MIN, 0).coerceAtLeast(0),
+            keepAdbEnabled = prefs.getBoolean(KEY_KEEP_ADB_ENABLED, false)
         )
     }
 
@@ -55,6 +57,7 @@ object ConfigStore {
             .putInt(KEY_WAVE_DURATION, config.waveDurationSec.coerceAtLeast(2))
             .putBoolean(KEY_XIAOMI_TAKEOVER, config.xiaomiTakeoverEnabled)
             .putInt(KEY_IDLE_TIMEOUT_MIN, config.idleTimeoutMin.coerceAtLeast(0))
+            .putBoolean(KEY_KEEP_ADB_ENABLED, config.keepAdbEnabled)
             .apply()
     }
 

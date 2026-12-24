@@ -13,7 +13,7 @@
 - **内置免费可商用中文黑体**：默认字体采用 **MiSans Semibold（小米官方免费可商用字体）**，原生支持中文汉字与醒目清晰的数字显示，无需额外找字体即可直接显示中文日期与星期。
 - **定期防烧屏丝绸光波**：每隔设定时间自动触发一条柔和的单色半透明丝绸光带，从左向右平缓掠过整个屏幕与翻页卡片表面并自然淡出，帮助刷新 OLED/LCD 像素、降低长期静止导致的烧屏风险；支持自定义触发间隔与持续时长。
 - **独立静态 Windows 发布包**：同时提供 64 位（`x64`）与 32 位（`x86`）静态链接版本，无需额外 DLL 文件，也无需预先安装 VC++ 运行库，解压即用。
-- **Android TV / 小米电视原生屏保**：[`android-tv/`](android-tv/README.md) 目录提供基于 Kotlin + `DreamService` 的电视端原生 APK，1:1 还原翻页动画与防烧屏光波，并内置遥控器友好设置页。
+- **Android TV / 小米电视原生屏保**：[`android-tv/`](android-tv/README.zh-CN.md) 目录提供基于 Kotlin 的电视端原生 APK，1:1 还原翻页动画与防烧屏光波，内置遥控器友好设置页，同时支持标准 `DreamService`、小米电视无障碍屏保接管模式及可选的保持 ADB 开启功能。
 
 ## 安装与使用
 
@@ -35,7 +35,7 @@
 
 ### Android TV / 小米电视
 
-前往 [Releases 页面](https://github.com/Skeaner/flipclock/releases) 下载 `flipclock-vX.Y.Z-android-tv.apk`，安装及小米电视 ADB 启用第三方屏保的完整步骤请查看 [`android-tv/README.md`](android-tv/README.md)。
+前往 [Releases 页面](https://github.com/Skeaner/flipclock/releases) 下载 `flipclock-vX.Y.Z-android-tv.apk`，安装及小米电视 ADB 启用第三方屏保的完整步骤请查看 [`android-tv/README.zh-CN.md`](android-tv/README.zh-CN.md)。
 
 ## 快捷键说明
 

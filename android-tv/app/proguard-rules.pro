@@ -1,6 +1,7 @@
 # Keep AndroidManifest-declared components and custom views
 -keep public class io.github.skeaner.flipclock.tv.FlipClockDreamService
 -keep public class io.github.skeaner.flipclock.tv.FlipClockAccessibilityService
+-keep public class io.github.skeaner.flipclock.tv.BootCompletedReceiver
 -keep public class io.github.skeaner.flipclock.tv.MainSettingsActivity
 -keep public class io.github.skeaner.flipclock.tv.PreviewActivity
 -keep public class io.github.skeaner.flipclock.tv.core.FlipClockView {
