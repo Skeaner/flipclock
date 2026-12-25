@@ -111,8 +111,37 @@ adb shell am start -n com.android.systemui/.Somnambulator
 ### 4. Troubleshooting
 - **Adjusting screensaver idle delay on Xiaomi TV**: Change the built-in screensaver timeout directly in Xiaomi TV's system settings (Method A follows it automatically).
 - **Launching from third-party launchers (`aerial-tv`, Projectivy, etc.)**: `PreviewActivity` is exported for direct fullscreen launch; pass boolean extra `screensaver_mode=true` for any-key exit behavior.
-- **Disable Accessibility Takeover**:
-  Simply turn off **Replace Xiaomi Screensaver** inside FlipClock settings (so standby revival won't re-add it), and optionally disallow the listener:
-  ```bash
-  adb shell cmd notification disallow_listener io.github.skeaner.flipclock.tv/.FlipClockRevivalListener
-  ```
+- **Temporarily disable takeover (without uninstalling)**:
+  Turn off **Replace Xiaomi Screensaver** (and **Keep ADB Enabled** if on) inside FlipClock settings so standby revival stops re-enabling them.
+
+### 5. Uninstall & Restore to Stock
+
+If you want to completely remove FlipClock and revert all ADB changes cleanly **without breaking XiaoAI, Karaoke, or `aerial-tv`**:
+
+```bash
+# 1. Revoke the standby revival NotificationListenerService permission
+adb shell cmd notification disallow_listener io.github.skeaner.flipclock.tv/.FlipClockRevivalListener
+
+# 2. Remove FlipClock from the battery/background whitelist
+adb shell dumpsys deviceidle whitelist -io.github.skeaner.flipclock.tv
+
+# 3. (Only if you used Method B / DreamService) Restore the default system screensaver component
+adb shell settings delete secure screensaver_components
+
+# 4. Uninstall FlipClock
+#    Android automatically revokes WRITE_SECURE_SETTINGS, removes the RevivalSync account,
+#    and drops FlipClock from enabled_accessibility_services while keeping XiaoAI / aerial-tv intact.
+adb uninstall io.github.skeaner.flipclock.tv
+```
+
+> **Important**: Do **NOT** run `adb shell settings delete secure enabled_accessibility_services`, as that would also disable Xiaomi's built-in XiaoAI voice service (`com.xiaomi.voicecontrol`) and any third-party launcher guards.
+
+Optional post-uninstall checks & cleanup:
+```bash
+# Verify FlipClock is gone while other services (e.g. XiaoAI) remain intact
+adb shell settings get secure enabled_accessibility_services
+
+# If you previously disabled Xiaomi's stock screensaver, re-enable it:
+adb shell pm enable com.mitv.screensaver
+```
+*(If you no longer need ADB debugging afterward, you can turn off **ADB Debugging** in Xiaomi TV's **Settings -> Account & Security**.)*

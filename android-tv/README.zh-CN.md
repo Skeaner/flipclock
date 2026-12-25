@@ -110,8 +110,36 @@ adb shell am start -n com.android.systemui/.Somnambulator
 ### 4. 常见问题排查
 - **修改小米电视等待进入屏保的时间**：直接在小米电视系统设置 → 通用/屏保设置中调整“进入屏保时间”即可（方式 A 会自动跟随电视设定）。
 - **搭配第三方桌面（如 `aerial-tv` / 当贝桌面 / Projectivy / 简净桌面）**：`PreviewActivity` 已导出，支持直接启动全屏时钟；附加布尔参数 `screensaver_mode=true` 时支持按任意键退出。
-- **关闭/恢复小米无障碍接管**：
-  先在 FlipClock 设置页把 **「自动接管小米自带屏保」** 设为关闭（避免复活守护再次自动启用），如需彻底取消通知监听授权可执行：
-  ```bash
-  adb shell cmd notification disallow_listener io.github.skeaner.flipclock.tv/.FlipClockRevivalListener
-  ```
+- **临时关闭接管（不卸载应用）**：在 FlipClock 设置页把 **「自动接管小米自带屏保」**（以及按需关闭 **「保持 ADB 调试开启」**）设为关闭即可，复活守护将不再自动重新启用。
+
+### 5. 卸载与还原步骤
+
+如需彻底卸载 FlipClock 并清理所有 ADB 授权与系统配置（同时**不影响小爱同学、K 歌服务或 `aerial-tv`**），按顺序执行：
+
+```bash
+# 1. 取消伴生通知监听服务（息屏复活守护）授权
+adb shell cmd notification disallow_listener io.github.skeaner.flipclock.tv/.FlipClockRevivalListener
+
+# 2. 移出系统省电/后台白名单
+adb shell dumpsys deviceidle whitelist -io.github.skeaner.flipclock.tv
+
+# 3.（仅在使用过方式 B / DreamService 时执行）还原系统默认屏保组件
+adb shell settings delete secure screensaver_components
+
+# 4. 卸载 FlipClock
+#    卸载会自动撤销 WRITE_SECURE_SETTINGS 授权、清理 RevivalSync 同步账户，
+#    并由系统自动将 FlipClock 从 enabled_accessibility_services 中移除（保留小爱同学与其他服务）
+adb uninstall io.github.skeaner.flipclock.tv
+```
+
+> **注意**：请**不要**直接执行 `adb shell settings delete secure enabled_accessibility_services`，否则会把小米电视自带的小爱同学（`com.xiaomi.voicecontrol`）或 `aerial-tv` 的无障碍服务一并清掉。
+
+可选检查与善后：
+```bash
+# 确认列表中已无 FlipClock 且小爱同学等系统服务完好
+adb shell settings get secure enabled_accessibility_services
+
+# 若此前手动停用过小米自带屏保，可执行以下命令恢复：
+adb shell pm enable com.mitv.screensaver
+```
+*(如后续不再需要调试，可在小米电视 **设置 -> 账号与安全** 中手动关闭 **ADB 调试**。)*
