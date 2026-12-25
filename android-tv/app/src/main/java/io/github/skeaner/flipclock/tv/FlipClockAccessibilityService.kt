@@ -49,7 +49,11 @@ class FlipClockAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "FlipClockTakeover"
-        private const val DISMISS_COOLDOWN_MS = 2500L
+        private const val DISMISS_COOLDOWN_MS = 6000L
+        private const val CURTAIN_BACK_DELAY_MS = 40L
+        private const val CURTAIN_RETRY_BACK_DELAY_MS = 280L
+        private const val CURTAIN_REMOVE_AFTER_EXIT_MS = 100L
+        private const val CURTAIN_MAX_WAIT_MS = 650L
         private const val MIN_ADB_REENABLE_INTERVAL_MS = 1500L
         private const val MIN_ACCESSIBILITY_HEAL_INTERVAL_MS = 2000L
 
@@ -102,6 +106,7 @@ class FlipClockAccessibilityService : AccessibilityService() {
     private var overlayClockView: FlipClockView? = null
 
     private var showingOverlay = false
+    private var dismissingOverlay = false
     private var triggeredByXiaomiScreensaver = false
     private var lastDismissUptimeMs = 0L
     private var consumeNextKeyUpCode: Int? = null
@@ -111,6 +116,27 @@ class FlipClockAccessibilityService : AccessibilityService() {
     private var accessibilityObserverRegistered = false
     private var lastAdbRestoreUptimeMs = 0L
     private var lastAccessibilityHealUptimeMs = 0L
+
+    private val curtainSendBackRunnable = Runnable {
+        if (!dismissingOverlay) return@Runnable
+        performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
+    private val curtainRetryBackRunnable = Runnable {
+        if (!dismissingOverlay) return@Runnable
+        val activePkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        if (XiaomiScreensaverMatcher.isXiaomiScreensaver(activePkg, null, packageName) ||
+            XiaomiScreensaverMatcher.isXiaomiScreensaver(lastForegroundPackage, null, packageName)
+        ) {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+        } else {
+            finishRemoveOverlay()
+        }
+    }
+
+    private val curtainRemoveOverlayRunnable = Runnable {
+        finishRemoveOverlay()
+    }
 
     private val adbScreenOnCheckRunnable = Runnable {
         ensureAdbIfConfigured(force = false)
@@ -152,7 +178,7 @@ class FlipClockAccessibilityService : AccessibilityService() {
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                dismissOverlay(dismissUnderlyingXiaomi = false)
+                finishRemoveOverlay()
                 mainHandler.removeCallbacks(idleTriggerRunnable)
                 mainHandler.removeCallbacks(adbScreenOnCheckRunnable)
             } else if (intent?.action == Intent.ACTION_SCREEN_ON) {
@@ -194,18 +220,29 @@ class FlipClockAccessibilityService : AccessibilityService() {
             lastForegroundPackage = pkg
         }
 
+        val isXiaomiSaver = XiaomiScreensaverMatcher.isXiaomiScreensaver(pkg, cls, packageName)
+
+        // Curtain dismissal phase: wait for the underlying app/home screen to return, then lift curtain
+        if (dismissingOverlay) {
+            if (!isXiaomiSaver && !pkg.isNullOrEmpty()) {
+                mainHandler.removeCallbacks(curtainSendBackRunnable)
+                mainHandler.removeCallbacks(curtainRetryBackRunnable)
+                mainHandler.removeCallbacks(curtainRemoveOverlayRunnable)
+                mainHandler.postDelayed(curtainRemoveOverlayRunnable, CURTAIN_REMOVE_AFTER_EXIT_MS)
+            }
+            return
+        }
+
         if (pkg == packageName) {
             mainHandler.removeCallbacks(idleTriggerRunnable)
             return
         }
 
         val cfg = ConfigStore.load(this)
-        if (cfg.xiaomiTakeoverEnabled &&
-            XiaomiScreensaverMatcher.isXiaomiScreensaver(pkg, cls, packageName)
-        ) {
+        if (cfg.xiaomiTakeoverEnabled && isXiaomiSaver) {
             val nowMs = SystemClock.uptimeMillis()
             if (nowMs - lastDismissUptimeMs < DISMISS_COOLDOWN_MS) {
-                // User just woke up from FlipClock; dismiss the underlying Xiaomi screensaver cleanly
+                // User just woke up from FlipClock; dismiss any lingering Xiaomi screensaver cleanly
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 return
             }
@@ -228,9 +265,14 @@ class FlipClockAccessibilityService : AccessibilityService() {
             // Allow Power key to pass through to TV so user can still turn off the TV
             if (event.keyCode == KeyEvent.KEYCODE_POWER) {
                 if (event.action == KeyEvent.ACTION_DOWN) {
-                    dismissOverlay(dismissUnderlyingXiaomi = false)
+                    finishRemoveOverlay()
                 }
                 return false
+            }
+
+            if (dismissingOverlay) {
+                // Consume duplicate/bounce key events while curtain is finishing dismissal
+                return true
             }
 
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -258,11 +300,11 @@ class FlipClockAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        dismissOverlay(dismissUnderlyingXiaomi = false)
+        finishRemoveOverlay()
     }
 
     override fun onDestroy() {
-        dismissOverlay(dismissUnderlyingXiaomi = false)
+        finishRemoveOverlay()
         unregisterAdbObserver()
         unregisterAccessibilityObserver()
         mainHandler.removeCallbacksAndMessages(null)
@@ -380,9 +422,10 @@ class FlipClockAccessibilityService : AccessibilityService() {
             override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
                 if (event != null && event.action == KeyEvent.ACTION_DOWN) {
                     if (event.keyCode == KeyEvent.KEYCODE_POWER) {
-                        dismissOverlay(dismissUnderlyingXiaomi = false)
+                        finishRemoveOverlay()
                         return false
                     }
+                    if (dismissingOverlay) return true
                     consumeNextKeyUpCode = event.keyCode
                     dismissOverlay(dismissUnderlyingXiaomi = this@FlipClockAccessibilityService.triggeredByXiaomiScreensaver)
                     return true
@@ -406,14 +449,14 @@ class FlipClockAccessibilityService : AccessibilityService() {
                 or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             )
 
-        val params = buildOverlayLayoutParams(withOrientation = true)
+        val params = buildOverlayLayoutParams(withOrientation = true, focusable = true)
         val added = runCatching {
             wm.addView(container, params)
             true
         }.getOrElse { firstErr ->
             Log.w(TAG, "addView with orientation failed, retrying without orientation", firstErr)
             runCatching {
-                wm.addView(container, buildOverlayLayoutParams(withOrientation = false))
+                wm.addView(container, buildOverlayLayoutParams(withOrientation = false, focusable = true))
                 true
             }.getOrElse { secondErr ->
                 Log.e(TAG, "Failed to attach TYPE_ACCESSIBILITY_OVERLAY", secondErr)
@@ -428,6 +471,7 @@ class FlipClockAccessibilityService : AccessibilityService() {
         }
 
         this.triggeredByXiaomiScreensaver = triggeredByXiaomiScreensaver
+        this.dismissingOverlay = false
         overlayContainer = container
         overlayClockView = clockView
         showingOverlay = true
@@ -436,13 +480,22 @@ class FlipClockAccessibilityService : AccessibilityService() {
     }
 
     @Suppress("DEPRECATION")
-    private fun buildOverlayLayoutParams(withOrientation: Boolean): WindowManager.LayoutParams {
-        val flags = WindowManager.LayoutParams.FLAG_FULLSCREEN or
+    private fun buildOverlayLayoutParams(
+        withOrientation: Boolean,
+        focusable: Boolean
+    ): WindowManager.LayoutParams {
+        var flags = WindowManager.LayoutParams.FLAG_FULLSCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+
+        if (!focusable) {
+            flags = flags or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
 
         return WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -457,10 +510,78 @@ class FlipClockAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Two-stage curtain dismissal:
+     * When FlipClock took over Xiaomi's built-in screensaver, keep the opaque FlipClock overlay
+     * visually covering the screen (as non-focusable) while sending GLOBAL_ACTION_BACK to close
+     * the underlying Xiaomi screensaver, and only lift the overlay once the real home screen/app
+     * returns. This eliminates the flash of Xiaomi's stock screensaver on exit.
+     */
     private fun dismissOverlay(dismissUnderlyingXiaomi: Boolean) {
-        if (!showingOverlay) return
-        showingOverlay = false
+        if (!showingOverlay || dismissingOverlay) return
+
         val wasXiaomiTriggered = triggeredByXiaomiScreensaver
+        lastDismissUptimeMs = SystemClock.uptimeMillis()
+
+        if (!dismissUnderlyingXiaomi || !wasXiaomiTriggered) {
+            finishRemoveOverlay()
+            return
+        }
+
+        val container = overlayContainer
+        if (container == null) {
+            finishRemoveOverlay()
+            return
+        }
+
+        dismissingOverlay = true
+        overlayClockView?.stop()
+
+        // Release focus to the underlying Xiaomi screensaver while keeping FlipClock visually on top
+        val updated = runCatching {
+            windowManager?.updateViewLayout(
+                container,
+                buildOverlayLayoutParams(withOrientation = true, focusable = false)
+            )
+            true
+        }.getOrElse {
+            runCatching {
+                windowManager?.updateViewLayout(
+                    container,
+                    buildOverlayLayoutParams(withOrientation = false, focusable = false)
+                )
+                true
+            }.getOrDefault(false)
+        }
+
+        if (!updated) {
+            // Fallback: remove immediately then dismiss Xiaomi screensaver
+            finishRemoveOverlay()
+            mainHandler.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 60L)
+            return
+        }
+
+        mainHandler.removeCallbacks(curtainSendBackRunnable)
+        mainHandler.removeCallbacks(curtainRetryBackRunnable)
+        mainHandler.removeCallbacks(curtainRemoveOverlayRunnable)
+
+        mainHandler.postDelayed(curtainSendBackRunnable, CURTAIN_BACK_DELAY_MS)
+        mainHandler.postDelayed(curtainRetryBackRunnable, CURTAIN_RETRY_BACK_DELAY_MS)
+        mainHandler.postDelayed(curtainRemoveOverlayRunnable, CURTAIN_MAX_WAIT_MS)
+    }
+
+    private fun finishRemoveOverlay() {
+        mainHandler.removeCallbacks(curtainSendBackRunnable)
+        mainHandler.removeCallbacks(curtainRetryBackRunnable)
+        mainHandler.removeCallbacks(curtainRemoveOverlayRunnable)
+
+        if (!showingOverlay && overlayContainer == null) {
+            dismissingOverlay = false
+            return
+        }
+
+        showingOverlay = false
+        dismissingOverlay = false
         triggeredByXiaomiScreensaver = false
         lastDismissUptimeMs = SystemClock.uptimeMillis()
 
@@ -471,18 +592,6 @@ class FlipClockAccessibilityService : AccessibilityService() {
         overlayContainer = null
         if (container != null) {
             runCatching { windowManager?.removeViewImmediate(container) }
-        }
-
-        if (dismissUnderlyingXiaomi && wasXiaomiTriggered) {
-            // Dismiss the underlying Xiaomi screensaver window if it is still sitting on top
-            val activePkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
-            if (XiaomiScreensaverMatcher.isXiaomiScreensaver(activePkg, null, packageName) ||
-                XiaomiScreensaverMatcher.isXiaomiScreensaver(lastForegroundPackage, null, packageName)
-            ) {
-                mainHandler.postDelayed({
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                }, 80L)
-            }
         }
 
         refreshIdleTimer()
